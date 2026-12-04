@@ -307,6 +307,7 @@ const DaftarMitra = () => {
     penanggungJawab: Yup.string().required("Penanggung jawab wajib diisi"),
     kode: Yup.string().required("Kode wajib diisi"),
     jenisMitraId: Yup.string().required("Jenis mitra wajib dipilih"),
+    logo: Yup.mixed().nullable(),
   });
 
   const transportirSchema = Yup.object({
@@ -355,6 +356,7 @@ const DaftarMitra = () => {
                 <Thead bg="gray.50">
                   <Tr>
                     <Th>No</Th>
+                    <Th>Logo</Th>
                     <Th>Kode</Th>
                     <Th>Jenis</Th>
                     <Th>Nama</Th>
@@ -368,7 +370,7 @@ const DaftarMitra = () => {
                 <Tbody>
                   {dataMitra.length === 0 ? (
                     <Tr>
-                      <Td colSpan={9} textAlign="center" py={6}>
+                      <Td colSpan={10} textAlign="center" py={6}>
                         Belum ada data mitra
                       </Td>
                     </Tr>
@@ -376,6 +378,21 @@ const DaftarMitra = () => {
                     dataMitra.map((item, index) => (
                       <Tr key={item.id}>
                         <Td>{index + 1}</Td>
+                        <Td>
+                          {item.logo ? (
+                            <Image
+                              src={getImageUrl(item.logo)}
+                              alt={item.nama}
+                              boxSize="50px"
+                              objectFit="cover"
+                              borderRadius="md"
+                              cursor="pointer"
+                              onClick={() => showPreview(item.logo)}
+                            />
+                          ) : (
+                            "-"
+                          )}
+                        </Td>
                         <Td>{item.kode}</Td>
                         <Td>{item?.jenisMitra?.jenis || "-"}</Td>
                         <Td>{item.nama}</Td>
@@ -620,18 +637,37 @@ const DaftarMitra = () => {
               penanggungJawab: editingMitra?.penanggungJawab || "",
               kode: editingMitra?.kode || "",
               jenisMitraId: editingMitra?.jenisMitraId?.toString() || "",
+              logo: null,
+              logoPreview: editingMitra?.logo
+                ? getImageUrl(editingMitra.logo)
+                : null,
             }}
             validationSchema={mitraSchema}
             onSubmit={async (values, { setSubmitting, resetForm }) => {
               try {
+                const formData = new FormData();
+                formData.append("nama", values.nama);
+                formData.append("alamat", values.alamat);
+                formData.append("npwp", values.npwp);
+                formData.append("kontak", values.kontak);
+                formData.append("penanggungJawab", values.penanggungJawab);
+                formData.append("kode", values.kode);
+                formData.append("jenisMitraId", values.jenisMitraId);
+                if (values.logo) formData.append("logo", values.logo);
+
                 if (editingMitra) {
                   await axios.post(
                     `${API_BASE}/mitra/edit/${editingMitra.id}`,
-                    values,
+                    formData,
+                    {
+                      headers: { "Content-Type": "multipart/form-data" },
+                    },
                   );
                   showSuccess("Mitra berhasil diperbarui");
                 } else {
-                  await axios.post(`${API_BASE}/mitra/post`, values);
+                  await axios.post(`${API_BASE}/mitra/post`, formData, {
+                    headers: { "Content-Type": "multipart/form-data" },
+                  });
                   showSuccess("Mitra berhasil ditambahkan");
                 }
                 resetForm();
@@ -700,6 +736,20 @@ const DaftarMitra = () => {
                         </FormErrorMessage>
                       </FormControl>
                     ))}
+                    <FileUploadField
+                      label="Logo Mitra"
+                      name="logo"
+                      preview={values.logoPreview}
+                      touched={touched.logo}
+                      error={errors.logo}
+                      onChange={(file) => {
+                        setFieldValue("logo", file);
+                        setFieldValue(
+                          "logoPreview",
+                          file ? URL.createObjectURL(file) : null,
+                        );
+                      }}
+                    />
                   </VStack>
                 </ModalBody>
                 <ModalFooter>
