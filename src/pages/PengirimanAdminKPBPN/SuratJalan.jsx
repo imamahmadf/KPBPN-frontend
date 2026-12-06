@@ -193,17 +193,6 @@ const tinggiCairanSchema = Yup.string()
     return num !== null && num > 0;
   });
 
-const optionalDecimalFieldSchema = (label) =>
-  Yup.string()
-    .nullable()
-    .test("is-decimal", `${label} harus angka valid`, (value) => {
-      const str = String(value ?? "").trim();
-      if (!str) return true;
-      if (/^\d+[.,]$/.test(str)) return true;
-      const num = parseDecimalInput(str);
-      return num !== null && num >= 0;
-    });
-
 const volumeInputSchema = Yup.string()
   .required("Volume wajib diisi")
   .test("is-decimal", "Volume harus angka valid", (value) => {
@@ -213,19 +202,6 @@ const volumeInputSchema = Yup.string()
     const num = parseDecimalInput(str);
     return num !== null && num > 0;
   });
-
-const volumeAirTidakMelebihiVolume = optionalDecimalFieldSchema(
-  "Volume air",
-).test(
-  "lte-volume",
-  "Volume air tidak boleh lebih besar dari volume",
-  function (value) {
-    const air = parseDecimalInput(value);
-    const volume = parseDecimalInput(this.parent.volume);
-    if (air === null || volume === null) return true;
-    return air <= volume;
-  },
-);
 
 const optionalPositiveDecimalFieldSchema = (label) =>
   Yup.string()
@@ -237,14 +213,6 @@ const optionalPositiveDecimalFieldSchema = (label) =>
       const num = parseDecimalInput(str);
       return num !== null && num > 0;
     });
-
-const konfirmasiVolumeSchema = Yup.object({
-  tinggiCairan: tinggiCairanSchema,
-  panjangTransportir: optionalPositiveDecimalFieldSchema("Panjang"),
-  lebarTransportir: optionalPositiveDecimalFieldSchema("Lebar"),
-  volume: volumeInputSchema,
-  volumeAir: volumeAirTidakMelebihiVolume,
-});
 
 const isDimensiKosong = (value) => {
   if (value === null || value === undefined || value === "") return true;
@@ -295,6 +263,14 @@ const konfirmasiBongkarSchema = Yup.object({
   BSNW: decimalFieldSchema("BSNW"),
   SG: decimalFieldSchema("SG"),
   fotoLab: optionalFotoSchema("Foto lab tidak valid"),
+});
+
+const konfirmasiVolumeBongkarSchema = konfirmasiBongkarSchema.shape({
+  tinggiCairan: tinggiCairanSchema,
+  panjangTransportir: optionalPositiveDecimalFieldSchema("Panjang"),
+  lebarTransportir: optionalPositiveDecimalFieldSchema("Lebar"),
+  volume: volumeInputSchema,
+  volumeAir: volumeAirSchema,
 });
 
 const konfirmasiEditSchema = konfirmasiBongkarSchema.shape({
@@ -965,7 +941,7 @@ const SuratJalan = () => {
           toTimeInput(editingKonfirmasi.jamKedatangan) ||
           toTimeInput(new Date()),
         volume:
-          konfirmasiMode === "volume"
+          konfirmasiMode === "volume-bongkar"
             ? toDecimalInput(editingKonfirmasi.volume)
             : (editingKonfirmasi.volume ?? selectedSuratJalan?.volume ?? ""),
         panjangTransportir: toDecimalInput(
@@ -991,7 +967,7 @@ const SuratJalan = () => {
       ...initialValuesKonfirmasi,
       jamKedatangan: toTimeInput(new Date()),
       volume:
-        konfirmasiMode === "volume"
+        konfirmasiMode === "volume-bongkar"
           ? ""
           : (selectedSuratJalan?.volume ?? ""),
     };
@@ -1381,10 +1357,10 @@ const SuratJalan = () => {
     return list[0];
   };
 
-  const openKonfirmasiVolumeFromList = async (item) => {
+  const openKonfirmasiVolumeBongkarFromList = async (item) => {
     if (
       denyPetugasKeamanan(
-        "Petugas Keamanan tidak dapat melakukan konfirmasi volume",
+        "Petugas Keamanan tidak dapat melakukan konfirmasi volume dan bongkar",
       )
     ) {
       return;
@@ -1392,7 +1368,7 @@ const SuratJalan = () => {
     try {
       const kp = await loadKonfirmasiForSuratJalan(item);
       if (!kp) return;
-      openEditKonfirmasiModal(kp, item, "volume");
+      openEditKonfirmasiModal(kp, item, "volume-bongkar");
     } catch (err) {
       console.error(err);
       toast({
@@ -1632,8 +1608,8 @@ const SuratJalan = () => {
     try {
       const formData = new FormData();
       const isTiba = konfirmasiMode === "tiba";
-      const isVolume = konfirmasiMode === "volume";
-      const isBongkar = konfirmasiMode === "bongkar";
+      const isVolumeBongkar = konfirmasiMode === "volume-bongkar";
+      const isBongkar = isVolumeBongkar || konfirmasiMode === "bongkar";
 
       if (isPetugasKeamanan && !isTiba) {
         setSubmitting(false);
@@ -1648,65 +1624,23 @@ const SuratJalan = () => {
         return;
       }
 
-      let savedKonfirmasiId = editingKonfirmasi?.id;
-      let volumeLengkap = true;
-
       if (isTiba) {
         if (values.foto instanceof File) formData.append("foto", values.foto);
         formData.append("suratJalanId", suratJalanId);
         formData.append("jamKedatangan", values.jamKedatangan);
         if (user?.id) formData.append("userPKId", user.id);
         await axios.post(`${API_BASE}/pengiriman/post/konfirmasi`, formData);
-      } else if (isVolume) {
-        const volumeParsed = parseDecimalInput(values.volume);
-        if (volumeParsed === null || volumeParsed <= 0) {
-          setSubmitting(false);
-          toast({
-            title: "Volume wajib diisi",
-            description:
-              "Isi volume secara manual, atau lengkapi tinggi cairan beserta panjang dan lebar transportir",
-            status: "error",
-            duration: 5000,
-            isClosable: true,
-          });
-          return;
-        }
-        const volumeAirParsed = parseDecimalInput(values.volumeAir);
-        formData.append("tahap", "volume");
-        formData.append("tinggiCairan", parseDecimalInput(values.tinggiCairan));
-        formData.append("volume", volumeParsed);
-        const panjangDiisi = parseDecimalInput(values.panjangTransportir);
-        const lebarDiisi = parseDecimalInput(values.lebarTransportir);
-        if (panjangDiisi !== null) {
-          formData.append("panjangTransportir", panjangDiisi);
-        }
-        if (lebarDiisi !== null) {
-          formData.append("lebarTransportir", lebarDiisi);
-        }
-        if (volumeAirParsed !== null) {
-          const volumeAkhir = calcVolumeAkhir(volumeParsed, values.volumeAir);
-          if (volumeAkhir === null) {
-            setSubmitting(false);
-            toast({
-              title: "Volume akhir tidak valid",
-              description: "Volume air tidak boleh lebih besar dari volume",
-              status: "error",
-              duration: 5000,
-              isClosable: true,
-            });
-            return;
-          }
-          formData.append("volumeAir", volumeAirParsed);
-          formData.append("volumeAkhir", volumeAkhir);
-        }
-        const res = await axios.post(
-          `${API_BASE}/pengiriman/edit/konfirmasi/${editingKonfirmasi.id}`,
-          formData,
-        );
-        savedKonfirmasiId = res.data?.result?.id || editingKonfirmasi.id;
-        volumeLengkap = Boolean(res.data?.lengkap);
       } else {
-        formData.append("tahap", isBongkar ? "bongkar" : "edit");
+        formData.append("tahap", konfirmasiMode);
+        if (isVolumeBongkar) {
+          formData.append("tinggiCairan", parseDecimalInput(values.tinggiCairan));
+          formData.append("volume", parseDecimalInput(values.volume));
+          formData.append("volumeAir", parseDecimalInput(values.volumeAir));
+          const panjang = parseDecimalInput(values.panjangTransportir);
+          const lebar = parseDecimalInput(values.lebarTransportir);
+          if (panjang !== null) formData.append("panjangTransportir", panjang);
+          if (lebar !== null) formData.append("lebarTransportir", lebar);
+        }
         formData.append("tanggal", values.tanggal);
         formData.append("catatan", values.catatan || "");
         formData.append("api", parseDecimalInput(values.api) ?? "");
@@ -1746,9 +1680,9 @@ const SuratJalan = () => {
       }
 
       let dokumenGagal = "";
-      if (isVolume && volumeLengkap && savedKonfirmasiId) {
+      if (isVolumeBongkar) {
         try {
-          await unduhBeritaAcara(savedKonfirmasiId);
+          await unduhBeritaAcara(editingKonfirmasi.id);
         } catch (downloadErr) {
           console.error(downloadErr);
           dokumenGagal = await readBlobError(
@@ -1761,13 +1695,11 @@ const SuratJalan = () => {
       toast({
         title: dokumenGagal ? "Sebagian berhasil" : "Berhasil",
         description: dokumenGagal
-          ? `Konfirmasi volume tersimpan, tetapi ${dokumenGagal}`
+          ? `Konfirmasi volume dan bongkar tersimpan. ${dokumenGagal}`
           : isTiba
             ? "Konfirmasi kedatangan berhasil disimpan"
-            : isVolume
-              ? volumeLengkap
-                ? "Konfirmasi volume berhasil disimpan dan berita acara pengukuran diunduh"
-                : "Tinggi cairan tersimpan. Status belum berubah. Isi volume air untuk menyelesaikan dan mengunduh berita acara"
+            : isVolumeBongkar
+              ? "Konfirmasi volume dan bongkar berhasil disimpan. Berita acara pengukuran diunduh"
               : isBongkar
                 ? "Konfirmasi bongkar berhasil disimpan"
                 : "Konfirmasi penerimaan berhasil diperbarui",
@@ -1779,6 +1711,17 @@ const SuratJalan = () => {
       const detailSuratJalanId =
         selectedSuratJalanDetail?.id || (isEdit ? suratJalanId : null);
 
+      if (isBongkar) {
+        setSelectedSuratJalanDetail((current) =>
+          current?.id === suratJalanId
+            ? {
+                ...current,
+                statusSuratJalanId: 5,
+                statusSuratJalan: { ...current.statusSuratJalan, status: "BONGKAR" },
+              }
+            : current,
+        );
+      }
       resetForm();
       handleCloseKonfirmasiModal();
       fetchDataSuratJalan();
@@ -1798,8 +1741,8 @@ const SuratJalan = () => {
           err.response?.data?.error ||
           (konfirmasiMode === "tiba"
             ? "Gagal menyimpan konfirmasi kedatangan"
-            : konfirmasiMode === "volume"
-              ? "Gagal menyimpan konfirmasi volume"
+            : konfirmasiMode === "volume-bongkar"
+              ? "Gagal menyimpan konfirmasi volume dan bongkar"
               : konfirmasiMode === "bongkar"
                 ? "Gagal menyimpan konfirmasi bongkar"
                 : "Gagal memperbarui konfirmasi penerimaan"),
@@ -1899,9 +1842,9 @@ const SuratJalan = () => {
     if (item.statusSuratJalanId === 3) {
       actions.push(
         {
-          key: "konfirmasi-volume",
-          label: "Konfirmasi Volume",
-          onClick: () => openKonfirmasiVolumeFromList(item),
+          key: "konfirmasi-volume-bongkar",
+          label: "Konfirmasi Volume dan Bongkar",
+          onClick: () => openKonfirmasiVolumeBongkarFromList(item),
         },
         {
           key: "detail-konfirmasi",
@@ -2905,8 +2848,8 @@ const SuratJalan = () => {
           <ModalHeader {...fullModalHeaderProps}>
             {konfirmasiMode === "tiba"
               ? "Konfirmasi Penerimaan"
-              : konfirmasiMode === "volume"
-                ? "Konfirmasi Volume"
+              : konfirmasiMode === "volume-bongkar"
+                ? "Konfirmasi Volume dan Bongkar"
                 : konfirmasiMode === "bongkar"
                   ? "Konfirmasi Bongkar"
                   : "Edit Konfirmasi Penerimaan"}
@@ -2919,14 +2862,14 @@ const SuratJalan = () => {
               </Text>
               <Text fontSize="xs" color="gray.400" mt={1}>
                 {konfirmasiMode === "tiba"
-                  ? "Langkah 1 dari 3: isi jam kedatangan. Foto bukti penerimaan opsional"
-                  : konfirmasiMode === "volume"
-                    ? "Langkah 2 dari 3: isi tinggi cairan agar volume terisi otomatis. Volume tetap bisa diubah manual. Isi volume air jika data sudah lengkap agar status berubah dan berita acara terunduh"
+                  ? "Isi jam kedatangan. Foto bukti penerimaan opsional."
+                  : konfirmasiMode === "volume-bongkar"
+                    ? "Isi hasil pengukuran volume dan data bongkar. Foto lab opsional."
                     : konfirmasiMode === "bongkar"
-                      ? "Langkah 3 dari 3: isi data bongkar. Foto lab opsional"
+                      ? "Isi data bongkar. Foto lab opsional."
                       : "Perbarui data konfirmasi penerimaan"}
               </Text>
-              {(konfirmasiMode === "tiba" || konfirmasiMode === "bongkar") && (
+              {konfirmasiMode !== "edit" && (
                 <Text fontSize="xs" color="gray.500" mt={1}>
                   {konfirmasiMode === "tiba"
                     ? "Dicatat sebagai petugas penerima (PK): "
@@ -2945,8 +2888,8 @@ const SuratJalan = () => {
             validationSchema={
               konfirmasiMode === "tiba"
                 ? konfirmasiTibaSchema
-                : konfirmasiMode === "volume"
-                  ? konfirmasiVolumeSchema
+                : konfirmasiMode === "volume-bongkar"
+                  ? konfirmasiVolumeBongkarSchema
                   : konfirmasiMode === "bongkar"
                     ? konfirmasiBongkarSchema
                     : konfirmasiEditSchema
@@ -2991,7 +2934,7 @@ const SuratJalan = () => {
                       </FormControl>
                     )}
 
-                    {konfirmasiMode === "volume" && (
+                    {konfirmasiMode === "volume-bongkar" && (
                       <>
                         <FormControl
                           isInvalid={
@@ -3196,7 +3139,7 @@ const SuratJalan = () => {
                       </>
                     )}
 
-                    {(konfirmasiMode === "volume" ||
+                    {(konfirmasiMode === "volume-bongkar" ||
                       konfirmasiMode === "edit") && (
                       <>
                         {konfirmasiMode === "edit" && (
@@ -3236,18 +3179,8 @@ const SuratJalan = () => {
                               "volumeAir",
                             )}
                             onBlur={handleBlur}
-                            placeholder={
-                              konfirmasiMode === "volume"
-                                ? "Opsional, isi jika sudah diukur"
-                                : "Contoh: 0,5"
-                            }
+                            placeholder="Isi 0 jika tidak ada air"
                           />
-                          {konfirmasiMode === "volume" && (
-                            <Text fontSize="xs" color="gray.500" mt={1}>
-                              Jika dikosongkan, tinggi cairan tetap tersimpan
-                              dan status surat jalan tidak berubah
-                            </Text>
-                          )}
                           <FormErrorMessage>{errors.volumeAir}</FormErrorMessage>
                         </FormControl>
 
@@ -3273,8 +3206,7 @@ const SuratJalan = () => {
                       </>
                     )}
 
-                    {(konfirmasiMode === "bongkar" ||
-                      konfirmasiMode === "edit") && (
+                    {konfirmasiMode !== "tiba" && (
                       <>
                         <FormControl
                           isInvalid={touched.tanggal && errors.tanggal}
@@ -3407,8 +3339,7 @@ const SuratJalan = () => {
                       </>
                     )}
 
-                    {(konfirmasiMode === "bongkar" ||
-                      konfirmasiMode === "edit") && (
+                    {konfirmasiMode !== "tiba" && (
                       <Box gridColumn={{ md: "span 2" }}>
                         <FileUploadField
                           label="Foto Lab"
@@ -3453,13 +3384,18 @@ const SuratJalan = () => {
                       setTouched(
                         konfirmasiMode === "tiba"
                           ? { jamKedatangan: true }
-                          : konfirmasiMode === "volume"
+                          : konfirmasiMode === "volume-bongkar"
                             ? {
                                 tinggiCairan: true,
                                 panjangTransportir: true,
                                 lebarTransportir: true,
                                 volume: true,
                                 volumeAir: true,
+                                tanggal: true,
+                                api: true,
+                                BSNW: true,
+                                SG: true,
+                                fotoLab: true,
                               }
                             : konfirmasiMode === "bongkar"
                               ? {
@@ -3493,9 +3429,8 @@ const SuratJalan = () => {
                   >
                     {konfirmasiMode === "edit"
                       ? "Simpan Perubahan"
-                      : konfirmasiMode === "volume" &&
-                          !String(values.volumeAir || "").trim()
-                        ? "Simpan Tinggi Cairan"
+                      : konfirmasiMode === "volume-bongkar"
+                        ? "Simpan Volume dan Bongkar"
                         : "Simpan"}
                   </Button>
                 </ModalFooter>
@@ -3584,11 +3519,11 @@ const SuratJalan = () => {
                               openEditKonfirmasiModal(
                                 kp,
                                 selectedSuratJalanDetail,
-                                "volume",
+                                "volume-bongkar",
                               )
                             }
                           >
-                            Konfirmasi Volume
+                            Konfirmasi Volume dan Bongkar
                           </Button>
                         </Flex>
                       )}
