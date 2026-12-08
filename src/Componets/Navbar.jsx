@@ -361,6 +361,11 @@ const menuData = [
         ],
       },
       {
+        label: "Perubahan Volume BAK3S",
+        path: "/laporan/perubahan-volume-bak3s",
+        allowedRoles: [ROLE_KPBPN.SUPER_ADMIN, ROLE_KPBPN.ADMIN],
+      },
+      {
         label: "Keuangan",
         path: "/laporan/keuangan",
         allowedRoles: [

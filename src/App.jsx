@@ -53,6 +53,7 @@ import LaporanBABongkar from "./pages/Laporan/LaporanBABongkar.jsx";
 import LaporanKonfirmasiPenerimaan from "./pages/Laporan/LaporanKonfirmasiPenerimaan.jsx";
 import LaporanKeuangan from "./pages/Laporan/LaporanKeuangan.jsx";
 import LaporanProduksiSumur from "./pages/Laporan/LaporanProduksiSumur.jsx";
+import LaporanPerubahanVolumeBAK3S from "./pages/Laporan/LaporanPerubahanVolumeBAK3S.jsx";
 import RiwayatTanki from "./pages/Tanki/RiwayatTanki.jsx";
 import KlasifikasiSumur from "./pages/Admin/KlasifikasiSumur.jsx";
 import DaftarPengajuan from "./pages/Pengajuan/DaftarPengajuan.jsx";
@@ -309,6 +310,12 @@ function App() {
             path="/laporan/produksi-sumur"
             exact
             roleRoute={[1, 2, 3]}
+          />
+          <ProtectedRoute
+            component={LaporanPerubahanVolumeBAK3S}
+            path="/laporan/perubahan-volume-bak3s"
+            exact
+            roleRoute={[1, 2]}
           />
           <Redirect from="/admin/icp" to="/keuangan/icp" exact />
           <ProtectedRoute
