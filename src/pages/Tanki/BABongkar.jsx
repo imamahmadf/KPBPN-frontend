@@ -47,6 +47,11 @@ import {
   FormErrorMessage,
   Checkbox,
   Image,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItem,
+  MenuDivider,
 } from "@chakra-ui/react";
 import {
   BsChevronDown,
@@ -153,49 +158,70 @@ const getUkuranForTanki = (ba, tangkiId) => {
   };
 };
 
-const formatUkuranColumn = (ba, field) => {
-  const details = ba.BABongkarTankis || [];
-  if (!details.length) return ba[field] ?? "-";
-  if (details.length === 1) {
-    return details[0][field] ?? ba[field] ?? "-";
+const getTankiUkuranRows = (ba) => {
+  const details = ba?.BABongkarTankis || [];
+  const pengisianList = getPengisianList(ba);
+  const tankMap = new Map();
+
+  const upsert = (tangkiId, tanki) => {
+    if (!tangkiId) return;
+    const existing = tankMap.get(tangkiId);
+    const kode = existing?.kode || tanki?.kode || `Tanki #${tangkiId}`;
+    const factorTank = existing?.factorTank ?? tanki?.factorTank;
+    const ukuran = getUkuranForTanki(ba, tangkiId);
+    tankMap.set(tangkiId, {
+      tangkiId,
+      kode,
+      factorTank,
+      ukuranCairan: ukuran.ukuranCairan,
+      ukuranAir: ukuran.ukuranAir,
+      volume: calcVolumeBarrel(
+        ukuran.ukuranCairan,
+        ukuran.ukuranAir,
+        factorTank,
+      ),
+    });
+  };
+
+  details.forEach((detail) => {
+    upsert(detail.tangkiId ?? detail.tanki?.id, detail.tanki);
+  });
+  pengisianList.forEach((item) => {
+    upsert(item.tangkiId ?? item.tanki?.id, item.tanki);
+  });
+
+  if (!tankMap.size) {
+    return [
+      {
+        tangkiId: "ba",
+        kode: null,
+        factorTank: null,
+        ukuranCairan: ba?.ukuranCairan,
+        ukuranAir: ba?.ukuranAir,
+        volume: calcVolumeBarrel(ba?.ukuranCairan, ba?.ukuranAir, null),
+      },
+    ];
   }
-  return details
-    .map((detail) => {
-      const kode = detail.tanki?.kode || `Tanki #${detail.tangkiId}`;
-      return `${kode}: ${detail[field] ?? "-"}`;
-    })
-    .join(", ");
+
+  return [...tankMap.values()];
+};
+
+const formatUkuranColumn = (ba, field) => {
+  const rows = getTankiUkuranRows(ba);
+  if (!rows.length) return "-";
+  if (rows.length === 1) return rows[0][field] ?? "-";
+  return rows
+    .map((row) => `${row.kode || "Tanki"}: ${row[field] ?? "-"}`)
+    .join(" | ");
 };
 
 const getVolumeLabelsForBA = (ba) => {
-  const pengisianList = getPengisianList(ba);
-  const tankVolumes = new Map();
-
-  for (const item of pengisianList) {
-    const tangkiId = item.tanki?.id ?? item.tangkiId;
-    if (!tangkiId || tankVolumes.has(tangkiId)) continue;
-
-    const ukuran = getUkuranForTanki(ba, tangkiId);
-    const volume = calcVolumeBarrel(
-      ukuran.ukuranCairan,
-      ukuran.ukuranAir,
-      item.tanki?.factorTank,
-    );
-    if (volume !== null) {
-      tankVolumes.set(tangkiId, volume);
-    }
-  }
-
-  const volumes = [...tankVolumes.values()];
-  if (!volumes.length) return "-";
-  return volumes.map((volume) => formatVolumeBarrelLabel(volume)).join(", ");
-};
-
-const getUniqueTankiKodes = (ba) => {
-  const kodes = getPengisianList(ba)
-    .map((item) => item.tanki?.kode)
-    .filter(Boolean);
-  return [...new Set(kodes)].join(", ") || "-";
+  const rows = getTankiUkuranRows(ba);
+  if (!rows.length) return "-";
+  if (rows.length === 1) return formatVolumeBarrelLabel(rows[0].volume);
+  return rows
+    .map((row) => `${row.kode || "Tanki"}: ${formatVolumeBarrelLabel(row.volume)}`)
+    .join(" | ");
 };
 
 const formatFactorTank = (factorTank) => {
@@ -205,6 +231,104 @@ const formatFactorTank = (factorTank) => {
   const num = Number(factorTank);
   if (Number.isNaN(num)) return "-";
   return formatVolumeNumber(num);
+};
+
+const TANKI_ROW_MIN_H = "28px";
+
+const TankiMetricList = ({
+  rows,
+  getValue,
+  isNumeric = false,
+  isLabel = false,
+}) => {
+  if (!rows?.length) {
+    return (
+      <Text fontSize="sm" color="gray.500">
+        -
+      </Text>
+    );
+  }
+
+  return (
+    <VStack align={isNumeric ? "end" : "stretch"} spacing={1}>
+      {rows.map((row) => (
+        <Flex
+          key={row.tangkiId}
+          minH={TANKI_ROW_MIN_H}
+          align="center"
+          justify={isNumeric ? "flex-end" : "flex-start"}
+          w="full"
+        >
+          <Text
+            fontSize="sm"
+            fontWeight={isLabel ? "semibold" : "medium"}
+            whiteSpace="nowrap"
+            noOfLines={1}
+          >
+            {isLabel ? row.kode || "-" : getValue(row) ?? "-"}
+          </Text>
+        </Flex>
+      ))}
+    </VStack>
+  );
+};
+
+const TankiUkuranMiniTable = ({ rows }) => {
+  if (!rows?.length) {
+    return (
+      <Text fontSize="sm" color="gray.500">
+        -
+      </Text>
+    );
+  }
+
+  return (
+    <Box overflowX="auto" borderWidth="1px" borderRadius="md" bg="gray.50">
+      <Table size="sm" variant="simple">
+        <Thead>
+          <Tr>
+            <Th>Tanki</Th>
+            <Th isNumeric>Cairan (cm)</Th>
+            <Th isNumeric>Air (cm)</Th>
+            <Th isNumeric>Factor</Th>
+            <Th isNumeric>Volume</Th>
+          </Tr>
+        </Thead>
+        <Tbody>
+          {rows.map((row) => (
+            <Tr key={row.tangkiId}>
+              <Td fontWeight="semibold" whiteSpace="nowrap">
+                {row.kode || "-"}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {row.ukuranCairan == null || row.ukuranCairan === ""
+                  ? "-"
+                  : formatAngka(row.ukuranCairan)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {row.ukuranAir == null || row.ukuranAir === ""
+                  ? "-"
+                  : formatAngka(row.ukuranAir)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {formatFactorTank(row.factorTank)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {formatVolumeBarrelLabel(row.volume)}
+              </Td>
+            </Tr>
+          ))}
+        </Tbody>
+      </Table>
+    </Box>
+  );
+};
+
+const getUniqueTankiKodes = (ba) => {
+  const kodes = getPengisianList(ba)
+    .map((item) => item.tanki?.kode)
+    .filter(Boolean);
+  return [...new Set(kodes)].join(", ") || "-";
 };
 
 const getUniqueFactorTankLabels = (ba) => {
@@ -1366,63 +1490,50 @@ const BABongkar = () => {
   const colSpan = 13;
 
   const renderBaAksiButtons = (ba, isMobile = false) => (
-    <Flex
-      gap={2}
-      wrap="wrap"
-      direction={isMobile ? "column" : "row"}
-      align={isMobile ? "stretch" : "start"}
-    >
-      <Button
+    <Menu isLazy placement="bottom-end" strategy="fixed">
+      <MenuButton
+        as={Button}
         size="sm"
         variant="outline"
-        leftIcon={<BsPencil />}
-        onClick={() => handleOpenEditBA(ba)}
+        rightIcon={<BsChevronDown />}
         w={isMobile ? "full" : "auto"}
-      >
-        Edit BA
-      </Button>
-      <Button
-        size="sm"
-        variant="outline"
-        colorScheme="orange"
         isLoading={loadingCetakBA[ba.id]}
-        onClick={() => cetakUlangBABongkar(ba.id)}
-        w={isMobile ? "full" : "auto"}
+        loadingText="Menyiapkan"
       >
-        Cetak Ulang BA
-      </Button>
-      {ba.BAK3S ? (
-        <>
-          <Button
-            as={RouterLink}
-            to={`/tanki-kpbpn/detail-bak3s/${ba.BAK3S.id}`}
-            size="sm"
-            colorScheme="orange"
-            w={isMobile ? "full" : "auto"}
-          >
-            Detail BAK3S
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            leftIcon={<BsPencil />}
-            onClick={() => openEditBak3s(ba)}
-            w={isMobile ? "full" : "auto"}
-          >
-            Edit BAK3S
-          </Button>
-        </>
-      ) : (
-        <Button
-          size="sm"
-          colorScheme="orange"
-          onClick={() => openCreateBak3s(ba)}
-          w={isMobile ? "full" : "auto"}
+        Aksi
+      </MenuButton>
+      <MenuList minW="180px" zIndex={20}>
+        <MenuItem icon={<BsPencil />} onClick={() => handleOpenEditBA(ba)}>
+          Edit BA
+        </MenuItem>
+        <MenuItem
+          icon={<BsDownload />}
+          onClick={() => cetakUlangBABongkar(ba.id)}
+          isDisabled={loadingCetakBA[ba.id]}
         >
-          Tambah BAK3S
-        </Button>
-      )}
-    </Flex>
+          Cetak Ulang BA
+        </MenuItem>
+        <MenuDivider />
+        {ba.BAK3S ? (
+          <>
+            <MenuItem
+              as={RouterLink}
+              to={`/tanki-kpbpn/detail-bak3s/${ba.BAK3S.id}`}
+            >
+              Detail BAK3S
+            </MenuItem>
+            <MenuItem
+              icon={<BsPencil />}
+              onClick={() => openEditBak3s(ba)}
+            >
+              Edit BAK3S
+            </MenuItem>
+          </>
+        ) : (
+          <MenuItem onClick={() => openCreateBak3s(ba)}>Tambah BAK3S</MenuItem>
+        )}
+      </MenuList>
+    </Menu>
   );
 
   const renderBaDetail = (ba) => {
@@ -1704,6 +1815,7 @@ const BABongkar = () => {
                 <Stack spacing={4}>
                   {dataBA.map((ba, index) => {
                     const pengisianList = getPengisianList(ba);
+                    const tankiRows = getTankiUkuranRows(ba);
                     const isExpanded = expandedIds.includes(ba.id);
 
                     return (
@@ -1738,24 +1850,23 @@ const BABongkar = () => {
                           )}
                         </Flex>
 
+                        <Box mb={3}>
+                          <Text
+                            fontSize="xs"
+                            color="gray.500"
+                            fontWeight="semibold"
+                            textTransform="uppercase"
+                            letterSpacing="wide"
+                            mb={1}
+                          >
+                            Tanki
+                          </Text>
+                          <TankiUkuranMiniTable rows={tankiRows} />
+                        </Box>
+
                         <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
-                          <MobileField label="Ukuran Cairan (cm)">
-                            {formatUkuranColumn(ba, "ukuranCairan")}
-                          </MobileField>
-                          <MobileField label="Ukuran Air (cm)">
-                            {formatUkuranColumn(ba, "ukuranAir")}
-                          </MobileField>
-                          <MobileField label="Factor Tank">
-                            {getUniqueFactorTankLabels(ba)}
-                          </MobileField>
-                          <MobileField label="Volume (barrel)">
-                            {getVolumeLabelsForBA(ba)}
-                          </MobileField>
                           <MobileField label="Jumlah Pengisian">
                             {pengisianList.length}
-                          </MobileField>
-                          <MobileField label="Tangki">
-                            {getUniqueTankiKodes(ba)}
                           </MobileField>
                           <MobileField label="Dibuat oleh">
                             {getPembuatNama(ba)}
@@ -1812,12 +1923,12 @@ const BABongkar = () => {
                       <Th>No</Th>
                       <Th>ID BA</Th>
                       <Th>Tanggal</Th>
-                      <Th>Ukuran Cairan (cm)</Th>
-                      <Th>Ukuran Air (cm)</Th>
+                      <Th>Tanki</Th>
+                      <Th isNumeric>Ukuran Cairan (cm)</Th>
+                      <Th isNumeric>Ukuran Air (cm)</Th>
                       <Th isNumeric>Factor Tank</Th>
-                      <Th>Volume (barrel)</Th>
+                      <Th isNumeric>Volume (barrel)</Th>
                       <Th>Jumlah Pengisian</Th>
-                      <Th>Tangki</Th>
                       <Th>Dibuat oleh</Th>
                       <Th>BAK3S</Th>
                       <Th>Aksi</Th>
@@ -1835,12 +1946,13 @@ const BABongkar = () => {
                     ) : (
                       dataBA.map((ba, index) => {
                         const pengisianList = getPengisianList(ba);
+                        const tankiRows = getTankiUkuranRows(ba);
                         const isExpanded = expandedIds.includes(ba.id);
 
                         return (
                           <React.Fragment key={ba.id}>
                             <Tr bg="gray.50">
-                              <Td>
+                              <Td verticalAlign="top" pt={3}>
                                 <IconButton
                                   aria-label={
                                     isExpanded
@@ -1859,28 +1971,96 @@ const BABongkar = () => {
                                   onClick={() => toggleExpand(ba.id)}
                                 />
                               </Td>
-                              <Td>{page * limit + index + 1}</Td>
-                              <Td>
+                              <Td verticalAlign="top" pt={3}>
+                                {page * limit + index + 1}
+                              </Td>
+                              <Td verticalAlign="top" pt={3}>
                                 <Badge colorScheme="green">BA #{ba.id}</Badge>
                               </Td>
-                              <Td>{formatDate(ba.tanggal)}</Td>
-                              <Td>{formatUkuranColumn(ba, "ukuranCairan")}</Td>
-                              <Td>{formatUkuranColumn(ba, "ukuranAir")}</Td>
-                              <Td isNumeric>
-                                {getUniqueFactorTankLabels(ba)}
+                              <Td verticalAlign="top" pt={3}>
+                                {formatDate(ba.tanggal)}
                               </Td>
-                              <Td isNumeric>{getVolumeLabelsForBA(ba)}</Td>
-                              <Td>{pengisianList.length}</Td>
-                              <Td>{getUniqueTankiKodes(ba)}</Td>
-                              <Td>{getPembuatNama(ba)}</Td>
-                              <Td>
+                              <Td verticalAlign="top" pt={3} whiteSpace="nowrap">
+                                <TankiMetricList rows={tankiRows} isLabel />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    row.ukuranCairan == null ||
+                                    row.ukuranCairan === ""
+                                      ? "-"
+                                      : formatAngka(row.ukuranCairan)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    row.ukuranAir == null ||
+                                    row.ukuranAir === ""
+                                      ? "-"
+                                      : formatAngka(row.ukuranAir)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatFactorTank(row.factorTank)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatVolumeBarrelLabel(row.volume)
+                                  }
+                                />
+                              </Td>
+                              <Td verticalAlign="top" pt={3}>
+                                {pengisianList.length}
+                              </Td>
+                              <Td verticalAlign="top" pt={3}>
+                                {getPembuatNama(ba)}
+                              </Td>
+                              <Td verticalAlign="top" pt={3}>
                                 {ba.BAK3S ? (
                                   <Badge colorScheme="green">Ada</Badge>
                                 ) : (
                                   <Badge colorScheme="gray">Belum ada</Badge>
                                 )}
                               </Td>
-                              <Td>{renderBaAksiButtons(ba)}</Td>
+                              <Td verticalAlign="top" pt={3}>
+                                {renderBaAksiButtons(ba)}
+                              </Td>
                             </Tr>
                             <Tr>
                               <Td colSpan={colSpan} p={0} borderBottom="none">
