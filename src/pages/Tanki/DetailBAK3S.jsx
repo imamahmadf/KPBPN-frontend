@@ -13,7 +13,6 @@ import {
   Flex,
   Heading,
   HStack,
-  Image,
   Skeleton,
   Spinner,
   Stack,
@@ -52,8 +51,6 @@ import {
 
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
 
-const getImageUrl = (path) => (path ? `${API_BASE}${path}` : null);
-
 const getDocumentUrl = (filePath) => (filePath ? `${API_BASE}${filePath}` : null);
 
 const getDocumentName = (filePath) => {
@@ -81,16 +78,6 @@ const formatJam = (value) => {
     hour: "2-digit",
     minute: "2-digit",
   });
-};
-
-const statusColor = (status) => {
-  const value = String(status || "").toUpperCase();
-  if (value === "TIBA") return "green";
-  if (value === "VOLUME") return "purple";
-  if (value === "BONGKAR") return "orange";
-  if (value === "KIRIM") return "blue";
-  if (value === "BATAL") return "red";
-  return "gray";
 };
 
 const formatAngka = (value) => {
@@ -200,6 +187,82 @@ const barrelFromLiter = (liter) => {
 const selisihBarrel = (current, previous) => {
   if (current === null || previous === null) return null;
   return roundVolumeNumber(current - previous, 3);
+};
+
+const parseUkuranBA = (ukuranCairan, ukuranAir) => {
+  const parsedUkuranCairan =
+    ukuranCairan !== null && ukuranCairan !== undefined && ukuranCairan !== ""
+      ? Number(ukuranCairan)
+      : null;
+  const parsedUkuranAir =
+    ukuranAir !== null && ukuranAir !== undefined && ukuranAir !== ""
+      ? Number(ukuranAir)
+      : null;
+  const uMin =
+    parsedUkuranCairan !== null &&
+    parsedUkuranAir !== null &&
+    !Number.isNaN(parsedUkuranCairan) &&
+    !Number.isNaN(parsedUkuranAir)
+      ? parsedUkuranCairan - parsedUkuranAir
+      : null;
+
+  return { uMin };
+};
+
+const calcVolumeBarrel = (ukuranCairan, ukuranAir, factorTank) => {
+  const { uMin } = parseUkuranBA(ukuranCairan, ukuranAir);
+  const factor = Number(factorTank);
+  if (uMin === null || Number.isNaN(factor) || factor <= 0) return null;
+  return roundVolumeNumber(uMin * factor, 3);
+};
+
+const getUkuranForTanki = (ba, tangkiId) => {
+  const details = ba?.BABongkarTankis || [];
+  const match = details.find((detail) => detail.tangkiId === tangkiId);
+  return {
+    ukuranCairan: match?.ukuranCairan ?? ba?.ukuranCairan,
+    ukuranAir: match?.ukuranAir ?? ba?.ukuranAir,
+  };
+};
+
+const getTotalVolumeBABongkar = (ba, pengisianList) => {
+  const tankMap = new Map();
+  const upsert = (tangkiId, tanki, ukuranCairan, ukuranAir) => {
+    if (!tangkiId) return;
+    const existing = tankMap.get(tangkiId) || {};
+    tankMap.set(tangkiId, {
+      kode: existing.kode || tanki?.kode,
+      factorTank: existing.factorTank ?? tanki?.factorTank,
+      ukuranCairan: existing.ukuranCairan ?? ukuranCairan,
+      ukuranAir: existing.ukuranAir ?? ukuranAir,
+    });
+  };
+
+  (ba?.BABongkarTankis || []).forEach((detail) => {
+    upsert(
+      detail.tangkiId ?? detail.tanki?.id,
+      detail.tanki,
+      detail.ukuranCairan ?? ba?.ukuranCairan,
+      detail.ukuranAir ?? ba?.ukuranAir,
+    );
+  });
+
+  (pengisianList || []).forEach((item) => {
+    const tangkiId = item.tangkiId ?? item.tanki?.id;
+    const ukuran = getUkuranForTanki(ba, tangkiId);
+    upsert(tangkiId, item.tanki, ukuran.ukuranCairan, ukuran.ukuranAir);
+  });
+
+  const volumes = [...tankMap.values()]
+    .map((tank) =>
+      calcVolumeBarrel(tank.ukuranCairan, tank.ukuranAir, tank.factorTank),
+    )
+    .filter((volume) => volume !== null);
+
+  return {
+    jumlahTanki: tankMap.size,
+    barrel: volumes.length ? sumRounded(volumes) : null,
+  };
 };
 
 const persenPerubahan = (current, previous) => {
@@ -949,14 +1012,23 @@ function DetailBAK3S({ match }) {
   const ba = data?.BABongkar;
   const tankiList = ba?.BABongkarTankis || [];
   const pengisianList = ba?.pengisianTankis || [];
-  const konfirmasiList = useMemo(() => {
-    const map = new Map();
+  const pengisianSuratJalanRows = useMemo(() => {
+    const rows = [];
     pengisianList.forEach((pt) => {
-      (pt.konfirmasiPenerimaans || []).forEach((kp) => {
-        if (kp?.id && !map.has(kp.id)) map.set(kp.id, kp);
+      const konfirmasi = pt.konfirmasiPenerimaans || [];
+      if (!konfirmasi.length) {
+        rows.push({ key: `pt-${pt.id}`, pt, kp: null });
+        return;
+      }
+      konfirmasi.forEach((kp) => {
+        rows.push({
+          key: `pt-${pt.id}-kp-${kp?.id || "empty"}`,
+          pt,
+          kp,
+        });
       });
     });
-    return Array.from(map.values());
+    return rows;
   }, [pengisianList]);
 
   const perubahanVolume = useMemo(() => {
@@ -1014,6 +1086,13 @@ function DetailBAK3S({ match }) {
         ? "terhadap konfirmasi penerimaan"
         : "terhadap surat jalan";
     const nett = stage(totalNett);
+    const totalBaBongkar = getTotalVolumeBABongkar(ba, pengisianList);
+    const baBongkarBarrel = totalBaBongkar.barrel;
+    const baBongkar = {
+      volume: baBongkarBarrel,
+      satuan: "barrel",
+      barrel: baBongkarBarrel,
+    };
     const bak3s = {
       volume: data?.produksi ?? null,
       satuan: "barrel",
@@ -1059,6 +1138,15 @@ function DetailBAK3S({ match }) {
         selisihCaption: "terhadap gross",
       },
       {
+        key: "ba-bongkar",
+        tahap: "BA Bongkar",
+        keterangan: `${totalBaBongkar.jumlahTanki} tangki, (ukuran cairan − ukuran air) × factor tank`,
+        ...baBongkar,
+        selisih: selisihBarrel(baBongkar.barrel, nett.barrel),
+        persen: persenPerubahan(baBongkar.barrel, nett.barrel),
+        selisihCaption: "terhadap nett",
+      },
+      {
         key: "bak3s",
         tahap: "BAK3S",
         keterangan: data?.id ? `Produksi BAK3S #${data.id}` : "Produksi",
@@ -1066,6 +1154,17 @@ function DetailBAK3S({ match }) {
         selisih: selisihBarrel(bak3s.barrel, nett.barrel),
         persen: persenPerubahan(bak3s.barrel, nett.barrel),
         selisihCaption: "terhadap nett",
+      },
+      {
+        key: "ba-bak3s",
+        tahap: "BA Bongkar ke BAK3S",
+        keterangan: "Selisih produksi BAK3S terhadap total volume BA Bongkar",
+        volume: null,
+        satuan: "barrel",
+        highlight: true,
+        selisih: selisihBarrel(bak3s.barrel, baBongkar.barrel),
+        persen: persenPerubahan(bak3s.barrel, baBongkar.barrel),
+        selisihCaption: "terhadap BA Bongkar",
       },
       {
         key: "sj-bak3s",
@@ -1079,7 +1178,7 @@ function DetailBAK3S({ match }) {
         selisihCaption: "terhadap surat jalan",
       },
     ];
-  }, [data, pengisianList]);
+  }, [ba, data, pengisianList]);
 
   const tankiLabels =
     tankiList
@@ -1208,7 +1307,7 @@ function DetailBAK3S({ match }) {
 
               <SectionCard title="BA Bongkar">
                 <Box overflowX="auto" maxW="100%">
-                  <Table size="sm" variant="simple" minW="720px" bg="white">
+                  <Table size="sm" variant="simple" minW="860px" bg="white">
                     <Thead bg="white">
                       <Tr>
                         <Th textTransform="capitalize">ID BA</Th>
@@ -1216,6 +1315,7 @@ function DetailBAK3S({ match }) {
                         <Th textTransform="capitalize">Tangki</Th>
                         <Th textTransform="capitalize">Mitra terkait</Th>
                         <Th textTransform="capitalize">Jumlah pengisian</Th>
+                        <Th textTransform="capitalize">Total volume</Th>
                         <Th textTransform="capitalize">Dibuat oleh</Th>
                       </Tr>
                     </Thead>
@@ -1230,6 +1330,12 @@ function DetailBAK3S({ match }) {
                         <Td>{tankiLabels}</Td>
                         <Td>{relatedMitraLabel}</Td>
                         <Td>{pengisianList.length}</Td>
+                        <Td>
+                          <VolumeBlock
+                            volume={getTotalVolumeBABongkar(ba, pengisianList).barrel}
+                            satuan="barrel"
+                          />
+                        </Td>
                         <Td>{ba?.userKPBPN?.nama || "-"}</Td>
                       </Tr>
                     </Tbody>
@@ -1241,10 +1347,13 @@ function DetailBAK3S({ match }) {
                 <Text fontSize="sm" color="gray.600" mb={3}>
                   Urutan volume dimulai dari total surat jalan, gross konfirmasi
                   penerimaan, total gross pengisian, total nett (gross dikurangi
-                  air), sampai volume BAK3S. Perubahan menampilkan selisih
-                  volume dan persentasenya. Baris konfirmasi penerimaan
-                  membandingkan volume surat jalan dengan gross pengukuran.
-                  Baris terakhir membandingkan surat jalan langsung dengan BAK3S.
+                  air), total volume BA Bongkar, sampai volume BAK3S. Perubahan
+                  menampilkan selisih volume dan persentasenya. Baris konfirmasi
+                  penerimaan membandingkan volume surat jalan dengan gross
+                  pengukuran. Baris BAK3S membandingkan produksi terhadap nett.
+                  Baris BA Bongkar memakai (ukuran cairan − ukuran air) × factor
+                  tank per tangki. Dua baris terakhir membandingkan BAK3S
+                  langsung dengan BA Bongkar dan dengan surat jalan.
                 </Text>
                 <Box overflowX="auto" maxW="100%">
                   <Table size="sm" variant="simple" minW="640px" bg="white">
@@ -1304,45 +1413,56 @@ function DetailBAK3S({ match }) {
                 </Box>
               </SectionCard>
 
-              <SectionCard title="Surat Jalan & Konfirmasi Penerimaan">
-                {konfirmasiList.length === 0 ? (
+              <SectionCard title="Pengisian Tanki, Surat Jalan & Penerimaan">
+                {pengisianSuratJalanRows.length === 0 ? (
                   <EmptyText>
-                    Belum ada surat jalan atau konfirmasi penerimaan yang
-                    terhubung dengan BAK3S ini.
+                    Belum ada data pengisian tanki, surat jalan, atau penerimaan
+                    yang terhubung dengan BAK3S ini.
                   </EmptyText>
                 ) : (
                   <Box overflowX="auto" maxW="100%">
-                    <Table size="sm" variant="simple" minW="1280px" bg="white">
+                    <Table size="sm" variant="simple" minW="1480px" bg="white">
                       <Thead bg="white">
                         <Tr>
                           <Th textTransform="capitalize">No.</Th>
                           <Th textTransform="capitalize">Surat Jalan</Th>
-                          <Th textTransform="capitalize">Status</Th>
                           <Th textTransform="capitalize">Tanggal SJ</Th>
                           <Th textTransform="capitalize">Mitra</Th>
                           <Th textTransform="capitalize">Volume SJ</Th>
                           <Th textTransform="capitalize">Plat</Th>
                           <Th textTransform="capitalize">Supir</Th>
-                          <Th textTransform="capitalize">Konfirmasi</Th>
-                          <Th textTransform="capitalize">Tanggal</Th>
+                          <Th textTransform="capitalize">Tanggal Terima</Th>
                           <Th textTransform="capitalize">Jam</Th>
                           <Th textTransform="capitalize">Volume Diterima</Th>
                           <Th textTransform="capitalize">Petugas PK</Th>
                           <Th textTransform="capitalize">Petugas Lab</Th>
                           <Th textTransform="capitalize">API</Th>
                           <Th textTransform="capitalize">BSNW</Th>
+                          <Th textTransform="capitalize">Tanki</Th>
+                          <Th textTransform="capitalize">Nomor Surat</Th>
+                          <Th textTransform="capitalize">Tanggal Pengisian</Th>
+                          <Th textTransform="capitalize">Gross</Th>
+                          <Th textTransform="capitalize">Net</Th>
+                          <Th textTransform="capitalize">Kandungan Air</Th>
+                          <Th textTransform="capitalize">Saksi</Th>
                           <Th textTransform="capitalize">Catatan</Th>
-                          <Th textTransform="capitalize">Foto</Th>
-                          <Th textTransform="capitalize">Foto Lab</Th>
                         </Tr>
                       </Thead>
                       <Tbody>
-                        {konfirmasiList.map((kp, index) => {
-                          const sj = kp.suratJalan;
-                          const satuan =
-                            sj?.satuanVolume?.satuan || "Barrel";
+                        {pengisianSuratJalanRows.map((row, index) => {
+                          const { pt, kp } = row;
+                          const sj = kp?.suratJalan;
+                          const satuanSj =
+                            sj?.satuanVolume?.satuan ||
+                            kp?.satuanVolume?.satuan ||
+                            "Barrel";
+                          const satuanPt = pt.satuanVolume?.satuan || "Barrel";
+                          const catatan = [kp?.catatan, pt.catatan]
+                            .filter(Boolean)
+                            .join(" • ");
+
                           return (
-                            <Tr key={kp.id}>
+                            <Tr key={row.key}>
                               <Td>{index + 1}</Td>
                               <Td whiteSpace="nowrap">
                                 {sj?.id ? (
@@ -1360,16 +1480,6 @@ function DetailBAK3S({ match }) {
                                   "-"
                                 )}
                               </Td>
-                              <Td>
-                                <Badge
-                                  colorScheme={statusColor(
-                                    sj?.statusSuratJalan?.status,
-                                  )}
-                                  variant="subtle"
-                                >
-                                  {sj?.statusSuratJalan?.status || "-"}
-                                </Badge>
-                              </Td>
                               <Td whiteSpace="nowrap">
                                 {formatTanggal(sj?.tanggal)}
                               </Td>
@@ -1377,7 +1487,7 @@ function DetailBAK3S({ match }) {
                               <Td>
                                 <VolumeMultiSatuan
                                   volume={sj?.volume}
-                                  satuan={satuan}
+                                  satuan={satuanSj}
                                 />
                               </Td>
                               <Td whiteSpace="nowrap">
@@ -1385,143 +1495,27 @@ function DetailBAK3S({ match }) {
                               </Td>
                               <Td>{sj?.supir?.nama || "-"}</Td>
                               <Td whiteSpace="nowrap">
-                                {kp.nomor || `Konfirmasi #${kp.id}`}
+                                {formatTanggal(kp?.tanggal)}
                               </Td>
-                              <Td whiteSpace="nowrap">
-                                {formatTanggal(kp.tanggal)}
-                              </Td>
-                              <Td>{formatJam(kp.jamKedatangan)}</Td>
+                              <Td>{formatJam(kp?.jamKedatangan)}</Td>
                               <Td>
                                 <VolumeMultiSatuan
-                                  volume={kp.volume}
-                                  satuan={satuan}
+                                  volume={kp?.volume}
+                                  satuan={satuanSj}
                                 />
                               </Td>
-                              <Td>{kp.userPK?.nama || "-"}</Td>
-                              <Td>{kp.userLab?.nama || "-"}</Td>
-                              <Td>{formatAngka(kp.api)}</Td>
-                              <Td>{formatAngka(kp.BSNW)}</Td>
-                              <Td maxW="180px" whiteSpace="normal">
-                                {kp.catatan || "-"}
-                              </Td>
-                              <Td>
-                                {kp.foto ? (
-                                  <Image
-                                    as="a"
-                                    href={getImageUrl(kp.foto)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    src={getImageUrl(kp.foto)}
-                                    alt={`Foto konfirmasi ${kp.nomor || kp.id}`}
-                                    boxSize="48px"
-                                    objectFit="cover"
-                                    borderRadius="md"
-                                    border="1px solid"
-                                    borderColor="gray.200"
-                                  />
-                                ) : (
-                                  "-"
-                                )}
-                              </Td>
-                              <Td>
-                                {kp.fotoLab ? (
-                                  <Image
-                                    as="a"
-                                    href={getImageUrl(kp.fotoLab)}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    src={getImageUrl(kp.fotoLab)}
-                                    alt={`Foto lab ${kp.nomor || kp.id}`}
-                                    boxSize="48px"
-                                    objectFit="cover"
-                                    borderRadius="md"
-                                    border="1px solid"
-                                    borderColor="gray.200"
-                                  />
-                                ) : (
-                                  "-"
-                                )}
-                              </Td>
-                            </Tr>
-                          );
-                        })}
-                      </Tbody>
-                    </Table>
-                  </Box>
-                )}
-              </SectionCard>
-
-              <SectionCard title="Pengisian Tanki">
-                {pengisianList.length === 0 ? (
-                  <EmptyText>
-                    Belum ada data pengisian tanki yang terhubung dengan BAK3S
-                    ini.
-                  </EmptyText>
-                ) : (
-                  <Box overflowX="auto" maxW="100%">
-                    <Table size="sm" variant="simple" minW="1280px" bg="white">
-                      <Thead bg="white">
-                        <Tr>
-                          <Th textTransform="capitalize">No.</Th>
-                          <Th textTransform="capitalize">Tanki</Th>
-                          <Th textTransform="capitalize">Konfirmasi</Th>
-                          <Th textTransform="capitalize">Nomor Surat</Th>
-                          <Th textTransform="capitalize">Tanggal</Th>
-                          <Th textTransform="capitalize">Kapasitas Tanki</Th>
-                          <Th textTransform="capitalize">Gross</Th>
-                          <Th textTransform="capitalize">Net</Th>
-                          <Th textTransform="capitalize">Flow Meter</Th>
-                          <Th textTransform="capitalize">Penampilan Visual</Th>
-                          <Th textTransform="capitalize">Warna</Th>
-                          <Th textTransform="capitalize">Kandungan Air</Th>
-                          <Th textTransform="capitalize">BSW</Th>
-                          <Th textTransform="capitalize">Saksi</Th>
-                          <Th textTransform="capitalize">Catatan</Th>
-                        </Tr>
-                      </Thead>
-                      <Tbody>
-                        {pengisianList.map((pt, index) => {
-                          const satuanPt = pt.satuanVolume?.satuan || "Barrel";
-                          const konfirmasiLabels = (
-                            pt.konfirmasiPenerimaans || []
-                          )
-                            .map((kp) => kp.nomor || `#${kp.id}`)
-                            .filter(Boolean);
-                          return (
-                            <Tr key={pt.id}>
-                              <Td>{index + 1}</Td>
+                              <Td>{kp?.userPK?.nama || "-"}</Td>
+                              <Td>{kp?.userLab?.nama || "-"}</Td>
+                              <Td>{formatAngka(kp?.api)}</Td>
+                              <Td>{formatAngka(kp?.BSNW)}</Td>
                               <Td whiteSpace="nowrap">
                                 {pt.tanki?.kode || `#${pt.id}`}
-                              </Td>
-                              <Td>
-                                {konfirmasiLabels.length > 0 ? (
-                                  <HStack spacing={1} flexWrap="wrap">
-                                    {konfirmasiLabels.map((label) => (
-                                      <Badge
-                                        key={label}
-                                        colorScheme="blue"
-                                        variant="subtle"
-                                      >
-                                        {label}
-                                      </Badge>
-                                    ))}
-                                  </HStack>
-                                ) : (
-                                  "-"
-                                )}
                               </Td>
                               <Td whiteSpace="nowrap">
                                 {pt.nomorSurat || "-"}
                               </Td>
                               <Td whiteSpace="nowrap">
                                 {formatTanggal(pt.tanggal)}
-                              </Td>
-                              <Td whiteSpace="nowrap">
-                                {pt.tanki?.kapasitas != null
-                                  ? `${pt.tanki.kapasitas} ${
-                                      pt.tanki.satuanVolume?.satuan || ""
-                                    }`.trim()
-                                  : "-"}
                               </Td>
                               <Td>
                                 <VolumeMultiSatuan
@@ -1535,14 +1529,10 @@ function DetailBAK3S({ match }) {
                                   satuan={satuanPt}
                                 />
                               </Td>
-                              <Td>{formatAngka(pt.flowMeter)}</Td>
-                              <Td>{pt.penampilanVisual || "-"}</Td>
-                              <Td>{pt.warna || "-"}</Td>
                               <Td>{formatAngka(pt.kandunganAir)}</Td>
-                              <Td>{formatAngka(pt.BSW)}</Td>
                               <Td>{pt.saksi || "-"}</Td>
-                              <Td maxW="180px" whiteSpace="normal">
-                                {pt.catatan || "-"}
+                              <Td maxW="220px" whiteSpace="normal">
+                                {catatan || "-"}
                               </Td>
                             </Tr>
                           );
