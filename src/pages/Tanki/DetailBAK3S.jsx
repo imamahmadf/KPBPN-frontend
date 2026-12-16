@@ -283,6 +283,128 @@ const formatPersen = (value) => {
   return `${prefix}${label}%`;
 };
 
+const EXCEL_HEADER_STYLE = {
+  font: { bold: true, color: { argb: "FFFFFF" } },
+  fill: {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "4472C4" },
+  },
+  alignment: { horizontal: "center", vertical: "middle", wrapText: true },
+  border: {
+    top: { style: "thin" },
+    left: { style: "thin" },
+    bottom: { style: "thin" },
+    right: { style: "thin" },
+  },
+};
+
+const EXCEL_DATA_STYLE = {
+  border: {
+    top: { style: "thin" },
+    left: { style: "thin" },
+    bottom: { style: "thin" },
+    right: { style: "thin" },
+  },
+  alignment: { vertical: "middle", wrapText: true },
+};
+
+const EXCEL_LABEL_STYLE = {
+  font: { bold: true },
+  fill: {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "D9E2F3" },
+  },
+  border: EXCEL_DATA_STYLE.border,
+  alignment: { vertical: "middle" },
+};
+
+const EXCEL_TOTAL_STYLE = {
+  font: { bold: true },
+  fill: {
+    type: "pattern",
+    pattern: "solid",
+    fgColor: { argb: "D9E2F3" },
+  },
+  border: EXCEL_DATA_STYLE.border,
+  alignment: { vertical: "middle" },
+};
+
+const volumeLabelExcel = (volume, satuan) => {
+  const lines = getVolumeAllSatuanLines(volume, satuan || "barrel");
+  if (!lines) return "-";
+  return lines.map((line) => line.label).join(" | ");
+};
+
+const volumeBarrelExcel = (volume, satuan) => {
+  const barrel = barrelFromLiter(toLiter(volume, satuan || "barrel"));
+  return barrel === null ? "" : barrel;
+};
+
+const formatSelisihExcel = (value, percent) => {
+  if (value === null || value === undefined) return "-";
+  const rounded = roundVolumeNumber(value, 3);
+  const persen = formatPersen(percent);
+  const prefix = rounded > 0 ? "+" : "";
+  return `${prefix}${formatAngka(rounded)} barrel${persen ? ` (${persen})` : ""}`;
+};
+
+const autofitWorksheet = (worksheet, maxWidth = 42) => {
+  worksheet.columns.forEach((column) => {
+    let maxLength = 12;
+    column.eachCell({ includeEmpty: true }, (cell) => {
+      const raw = cell.value;
+      const text =
+        raw && typeof raw === "object" && raw.formula
+          ? String(raw.result ?? "")
+          : String(raw ?? "");
+      if (text.length > maxLength) maxLength = text.length;
+    });
+    column.width = Math.min(maxLength + 2, maxWidth);
+  });
+};
+
+const addExcelHeaderRow = (worksheet, headers) => {
+  const row = worksheet.addRow(headers);
+  row.height = 22;
+  row.eachCell((cell) => {
+    cell.style = EXCEL_HEADER_STYLE;
+  });
+  return row;
+};
+
+const addExcelDataRow = (worksheet, values, numberCols = []) => {
+  const row = worksheet.addRow(values);
+  row.eachCell((cell) => {
+    cell.style = EXCEL_DATA_STYLE;
+  });
+  numberCols.forEach((col) => {
+    if (typeof row.getCell(col).value === "number") {
+      row.getCell(col).numFmt = "#,##0.000";
+    }
+  });
+  return row;
+};
+
+const addEmptySheetNote = (worksheet, message) => {
+  const row = worksheet.addRow([message]);
+  row.getCell(1).font = { italic: true, color: { argb: "666666" } };
+};
+
+const downloadWorkbook = async (workbook, filename) => {
+  const buffer = await workbook.xlsx.writeBuffer();
+  const blob = new Blob([buffer], {
+    type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  });
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.URL.revokeObjectURL(url);
+};
+
 const VolumeBlock = ({ label, volume, satuan }) => (
   <Box>
     {label ? (
@@ -824,7 +946,7 @@ function DetailBAK3S({ match }) {
     }
   };
 
-  const exportProduksiExcel = async () => {
+  const fillProduksiSheet = (worksheet) => {
     const rows = produksiPanel.sumurList.map((sumur) => ({
       sumur,
       produksi: parseProduksiNumber(produksiPanel.inputs[sumur.id]),
@@ -832,9 +954,96 @@ function DetailBAK3S({ match }) {
         produksiPanel.defaultProduksi?.[sumur.id],
       ),
       suratJalan: produksiPanel.sumberReferensi?.[sumur.id] || "-",
+      mitra: sumur.mitra?.nama || "-",
     }));
 
+    const satuanLabel = produksiSatuanLabel || "Barrel";
+    const targetBarrel = roundVolumeNumber(Number(data?.produksi), 3) ?? 0;
+    const toBarrelFromSatuan = (value) =>
+      convertVolumeBetweenSatuan(
+        parseProduksiNumber(value),
+        satuanLabel,
+        "barrel",
+      );
+    const hasInputProduksi = produksiPanel.sumurList.some(
+      (sumur) => parseProduksiNumber(produksiPanel.inputs?.[sumur.id]) > 0,
+    );
+    const produksiBak3sBarrel = allocateProduksiBak3sBarrel(
+      targetBarrel,
+      produksiPanel.sumurList,
+      (sumur) =>
+        toBarrelFromSatuan(
+          hasInputProduksi
+            ? produksiPanel.inputs?.[sumur.id]
+            : produksiPanel.defaultProduksi?.[sumur.id],
+        ),
+    );
+
+    addExcelHeaderRow(worksheet, [
+      "No",
+      "Nama Sumur",
+      "Mitra",
+      "Koordinat X",
+      "Koordinat Y",
+      "Surat Jalan",
+      `Produksi Surat Jalan (${satuanLabel})`,
+      `Produksi BAK3S (${satuanLabel})`,
+      "Produksi BAK3S (Barrel)",
+    ]);
+
     if (!rows.length) {
+      addEmptySheetNote(worksheet, "Tidak ada data produksi sumur K3S.");
+      autofitWorksheet(worksheet);
+      return;
+    }
+
+    rows.forEach((item, index) => {
+      const dataRow = addExcelDataRow(worksheet, [
+        index + 1,
+        item.sumur.nama || "-",
+        item.mitra,
+        excelNumber(item.sumur.longitude),
+        excelNumber(item.sumur.latitude),
+        item.suratJalan,
+        item.produksiSuratJalan,
+        item.produksi,
+        produksiBak3sBarrel[item.sumur.id] ?? 0,
+      ]);
+      [4, 5].forEach((col) => {
+        if (typeof dataRow.getCell(col).value === "number") {
+          dataRow.getCell(col).numFmt = "0.00000000";
+        }
+      });
+      [7, 8, 9].forEach((col) => {
+        if (typeof dataRow.getCell(col).value === "number") {
+          dataRow.getCell(col).numFmt = "#,##0.000";
+        }
+      });
+    });
+
+    const lastDataRow = rows.length + 1;
+    const totalRow = worksheet.addRow([
+      "",
+      "Total",
+      "",
+      "",
+      "",
+      "",
+      { formula: `SUM(G2:G${lastDataRow})` },
+      { formula: `SUM(H2:H${lastDataRow})` },
+      { formula: `SUM(I2:I${lastDataRow})` },
+    ]);
+    totalRow.eachCell((cell) => {
+      cell.style = EXCEL_TOTAL_STYLE;
+    });
+    [7, 8, 9].forEach((col) => {
+      totalRow.getCell(col).numFmt = "#,##0.000";
+    });
+    autofitWorksheet(worksheet);
+  };
+
+  const exportProduksiExcel = async () => {
+    if (!produksiPanel.sumurList.length) {
       toast({
         title: "Tidak ada data",
         description: "Tidak ada data produksi sumur K3S untuk diekspor",
@@ -848,145 +1057,13 @@ function DetailBAK3S({ match }) {
     setIsExporting(true);
     try {
       const workbook = new ExcelJS.Workbook();
-      const worksheet = workbook.addWorksheet("Produksi Sumur K3S");
-      const satuanLabel = produksiSatuanLabel || "Barrel";
-      const targetBarrel = roundVolumeNumber(Number(data?.produksi), 3) ?? 0;
-      const toBarrelFromSatuan = (value) =>
-        convertVolumeBetweenSatuan(
-          parseProduksiNumber(value),
-          satuanLabel,
-          "barrel",
-        );
-      const hasInputProduksi = produksiPanel.sumurList.some(
-        (sumur) => parseProduksiNumber(produksiPanel.inputs?.[sumur.id]) > 0,
+      fillProduksiSheet(workbook.addWorksheet("Produksi Sumur K3S"));
+      await downloadWorkbook(
+        workbook,
+        `Produksi_Sumur_K3S_BAK3S_${bak3sId}_${
+          new Date().toISOString().split("T")[0]
+        }.xlsx`,
       );
-      const produksiBak3sBarrel = allocateProduksiBak3sBarrel(
-        targetBarrel,
-        produksiPanel.sumurList,
-        (sumur) =>
-          toBarrelFromSatuan(
-            hasInputProduksi
-              ? produksiPanel.inputs?.[sumur.id]
-              : produksiPanel.defaultProduksi?.[sumur.id],
-          ),
-      );
-
-      const headerStyle = {
-        font: { bold: true, color: { argb: "FFFFFF" } },
-        fill: {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "4472C4" },
-        },
-        alignment: { horizontal: "center", vertical: "middle" },
-        border: {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" },
-        },
-      };
-
-      const dataStyle = {
-        border: {
-          top: { style: "thin" },
-          left: { style: "thin" },
-          bottom: { style: "thin" },
-          right: { style: "thin" },
-        },
-        alignment: { vertical: "middle" },
-      };
-
-      const headerRow = worksheet.addRow([
-        "No",
-        "Nama Sumur",
-        "Koordinat X",
-        "Koordinat Y",
-        "Surat Jalan",
-        `Produksi Surat Jalan (${satuanLabel})`,
-        `Produksi BAK3S (${satuanLabel})`,
-        "Produksi BAK3S (Barrel)",
-      ]);
-      headerRow.eachCell((cell) => {
-        cell.style = headerStyle;
-      });
-
-      rows.forEach((item, index) => {
-        const dataRow = worksheet.addRow([
-          index + 1,
-          item.sumur.nama || "-",
-          excelNumber(item.sumur.longitude),
-          excelNumber(item.sumur.latitude),
-          item.suratJalan,
-          item.produksiSuratJalan,
-          item.produksi,
-          produksiBak3sBarrel[item.sumur.id] ?? 0,
-        ]);
-        dataRow.eachCell((cell) => {
-          cell.style = dataStyle;
-        });
-        [3, 4].forEach((col) => {
-          if (typeof dataRow.getCell(col).value === "number") {
-            dataRow.getCell(col).numFmt = "0.00000000";
-          }
-        });
-        [6, 7, 8].forEach((col) => {
-          if (typeof dataRow.getCell(col).value === "number") {
-            dataRow.getCell(col).numFmt = "#,##0.000";
-          }
-        });
-      });
-
-      const lastDataRow = rows.length + 1;
-      const totalStyle = {
-        font: { bold: true },
-        fill: {
-          type: "pattern",
-          pattern: "solid",
-          fgColor: { argb: "D9E2F3" },
-        },
-        border: dataStyle.border,
-        alignment: { vertical: "middle" },
-      };
-      const totalRow = worksheet.addRow([
-        "",
-        "Total",
-        "",
-        "",
-        "",
-        { formula: `SUM(F2:F${lastDataRow})` },
-        { formula: `SUM(G2:G${lastDataRow})` },
-        { formula: `SUM(H2:H${lastDataRow})` },
-      ]);
-      totalRow.eachCell((cell) => {
-        cell.style = totalStyle;
-      });
-      [6, 7, 8].forEach((col) => {
-        totalRow.getCell(col).numFmt = "#,##0.000";
-      });
-
-      worksheet.columns.forEach((column) => {
-        let maxLength = 14;
-        column.eachCell({ includeEmpty: true }, (cell) => {
-          const columnLength = cell.value ? String(cell.value).length : 14;
-          if (columnLength > maxLength) maxLength = columnLength;
-        });
-        column.width = Math.min(maxLength + 2, 40);
-      });
-
-      const filename = `Produksi_Sumur_K3S_BAK3S_${bak3sId}_${
-        new Date().toISOString().split("T")[0]
-      }.xlsx`;
-      const buffer = await workbook.xlsx.writeBuffer();
-      const blob = new Blob([buffer], {
-        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      });
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.click();
-      window.URL.revokeObjectURL(url);
 
       toast({
         title: "Berhasil",
@@ -1196,6 +1273,507 @@ function DetailBAK3S({ match }) {
       .map((item) => item.nama || `Mitra #${item.id}`)
       .join(", ") || "-";
 
+  const exportArsipBak3sExcel = async () => {
+    if (!data) {
+      toast({
+        title: "Tidak ada data",
+        description: "Data BAK3S belum dimuat.",
+        status: "info",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    setIsExporting(true);
+    try {
+      const workbook = new ExcelJS.Workbook();
+      workbook.creator = "KPBPN";
+      workbook.created = new Date();
+      workbook.title = `Arsip BAK3S #${data.id}`;
+
+      const uniqueSuratJalan = [];
+      const seenSj = new Set();
+      const uniqueKonfirmasi = [];
+      const seenKp = new Set();
+      pengisianList.forEach((pt) => {
+        (pt.konfirmasiPenerimaans || []).forEach((kp) => {
+          const sj = kp?.suratJalan;
+          if (sj?.id && !seenSj.has(sj.id)) {
+            seenSj.add(sj.id);
+            uniqueSuratJalan.push(sj);
+          }
+          if (kp?.id && !seenKp.has(kp.id)) {
+            seenKp.add(kp.id);
+            uniqueKonfirmasi.push(kp);
+          }
+        });
+      });
+
+      const tankMap = new Map();
+      const upsertTank = (tangkiId, tankiItem, ukuranCairan, ukuranAir) => {
+        if (!tangkiId) return;
+        const existing = tankMap.get(tangkiId) || {};
+        tankMap.set(tangkiId, {
+          kode: existing.kode || tankiItem?.kode,
+          factorTank: existing.factorTank ?? tankiItem?.factorTank,
+          ukuranCairan: existing.ukuranCairan ?? ukuranCairan,
+          ukuranAir: existing.ukuranAir ?? ukuranAir,
+        });
+      };
+      (ba?.BABongkarTankis || []).forEach((detail) => {
+        upsertTank(
+          detail.tangkiId ?? detail.tanki?.id,
+          detail.tanki,
+          detail.ukuranCairan ?? ba?.ukuranCairan,
+          detail.ukuranAir ?? ba?.ukuranAir,
+        );
+      });
+      pengisianList.forEach((item) => {
+        const tangkiId = item.tangkiId ?? item.tanki?.id;
+        const ukuran = getUkuranForTanki(ba, tangkiId);
+        upsertTank(
+          tangkiId,
+          item.tanki,
+          ukuran.ukuranCairan,
+          ukuran.ukuranAir,
+        );
+      });
+      const baBongkarTotal = getTotalVolumeBABongkar(ba, pengisianList);
+
+      const ringkasan = workbook.addWorksheet("Ringkasan");
+      ringkasan.mergeCells("A1:B1");
+      const titleCell = ringkasan.getCell("A1");
+      titleCell.value = `Laporan Arsip BAK3S #${data.id}`;
+      titleCell.font = { bold: true, size: 16, color: { argb: "1F4E79" } };
+      ringkasan.getRow(1).height = 24;
+      ringkasan.addRow([]);
+
+      const ringkasanPairs = [
+        ["Dicetak", new Date().toLocaleString("id-ID")],
+        ["ID BAK3S", data.id],
+        ["Tanggal BAK3S", formatTanggal(data.tanggal)],
+        ["API", formatAngka(data.api)],
+        ["BSNW", formatAngka(data.BSNW)],
+        ["Produksi BAK3S", volumeLabelExcel(data.produksi, "barrel")],
+        ["SG", formatAngka(data.sg)],
+        ["Dibuat oleh", data.userKPBPN?.nama || "-"],
+        ["Dokumen BAK3S", getDocumentName(data.dokumen) || "-"],
+        ["ID BA Bongkar", ba?.id || "-"],
+        ["Tanggal BA Bongkar", formatTanggal(ba?.tanggal)],
+        ["Tangki", tankiLabels],
+        ["Mitra terkait", relatedMitraLabel],
+        ["Jumlah pengisian (BAST)", pengisianList.length],
+        ["Jumlah surat jalan", uniqueSuratJalan.length],
+        ["Jumlah konfirmasi penerimaan", uniqueKonfirmasi.length],
+        [
+          "Total volume BA Bongkar",
+          volumeLabelExcel(baBongkarTotal.barrel, "barrel"),
+        ],
+        ["Dibuat oleh BA Bongkar", ba?.userKPBPN?.nama || "-"],
+      ];
+      ringkasanPairs.forEach(([label, value]) => {
+        const row = ringkasan.addRow([label, value ?? "-"]);
+        row.getCell(1).style = EXCEL_LABEL_STYLE;
+        row.getCell(2).style = EXCEL_DATA_STYLE;
+      });
+      ringkasan.addRow([]);
+      ringkasan.addRow(["Perubahan Volume Minyak"]).getCell(1).font = {
+        bold: true,
+        size: 12,
+        color: { argb: "1F4E79" },
+      };
+      addExcelHeaderRow(ringkasan, [
+        "No",
+        "Tahap",
+        "Keterangan",
+        "Volume",
+        "Volume (Barrel)",
+        "Perubahan",
+      ]);
+      perubahanVolume.forEach((row, index) => {
+        addExcelDataRow(
+          ringkasan,
+          [
+            index + 1,
+            row.tahap,
+            row.keterangan,
+            row.volume === null && row.air === undefined
+              ? "-"
+              : [
+                  row.volume !== null && row.volume !== undefined
+                    ? volumeLabelExcel(row.volume, row.satuan)
+                    : null,
+                  row.air !== undefined
+                    ? `Air: ${volumeLabelExcel(row.air, "liter")}`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" | ") || "-",
+            row.barrel ?? "",
+            row.selisih === null
+              ? row.selisihCaption || "-"
+              : formatSelisihExcel(row.selisih, row.persen),
+          ],
+          [5],
+        );
+      });
+      autofitWorksheet(ringkasan, 55);
+      ringkasan.getColumn(1).width = 32;
+      ringkasan.getColumn(2).width = 36;
+
+      const alur = workbook.addWorksheet("Alur Pengiriman");
+      addExcelHeaderRow(alur, [
+        "No",
+        "Nomor Surat Jalan",
+        "Tanggal SJ",
+        "Mitra",
+        "Volume SJ",
+        "Volume SJ (Barrel)",
+        "Plat",
+        "Supir",
+        "Status SJ",
+        "Tanggal Terima",
+        "Jam Kedatangan",
+        "Volume Diterima",
+        "Volume Diterima (Barrel)",
+        "Petugas PK",
+        "Petugas Lab",
+        "API Konfirmasi",
+        "BSNW Konfirmasi",
+        "Tanki",
+        "Nomor Surat BAST",
+        "Tanggal Pengisian",
+        "Gross",
+        "Gross (Barrel)",
+        "Net",
+        "Net (Barrel)",
+        "Kandungan Air",
+        "Saksi",
+        "Catatan",
+      ]);
+      if (!pengisianSuratJalanRows.length) {
+        addEmptySheetNote(alur, "Tidak ada data alur pengiriman.");
+      } else {
+        pengisianSuratJalanRows.forEach((row, index) => {
+          const { pt, kp } = row;
+          const sj = kp?.suratJalan;
+          const satuanSj =
+            sj?.satuanVolume?.satuan || kp?.satuanVolume?.satuan || "Barrel";
+          const satuanPt = pt.satuanVolume?.satuan || "Barrel";
+          const catatan = [kp?.catatan, pt.catatan].filter(Boolean).join(" • ");
+          addExcelDataRow(
+            alur,
+            [
+              index + 1,
+              sj?.nomor || (sj?.id ? `Surat Jalan #${sj.id}` : "-"),
+              formatTanggal(sj?.tanggal),
+              sj?.mitra?.nama || "-",
+              volumeLabelExcel(sj?.volume, satuanSj),
+              volumeBarrelExcel(sj?.volume, satuanSj),
+              sj?.transportir?.plat || "-",
+              sj?.supir?.nama || "-",
+              sj?.statusSuratJalan?.status || "-",
+              formatTanggal(kp?.tanggal),
+              formatJam(kp?.jamKedatangan),
+              volumeLabelExcel(kp?.volume, satuanSj),
+              volumeBarrelExcel(kp?.volume, satuanSj),
+              kp?.userPK?.nama || "-",
+              kp?.userLab?.nama || "-",
+              excelNumber(kp?.api),
+              excelNumber(kp?.BSNW),
+              pt.tanki?.kode || (pt.id ? `#${pt.id}` : "-"),
+              pt.nomorSurat || "-",
+              formatTanggal(pt.tanggal),
+              volumeLabelExcel(pt.gross, satuanPt),
+              volumeBarrelExcel(pt.gross, satuanPt),
+              volumeLabelExcel(pt.net, satuanPt),
+              volumeBarrelExcel(pt.net, satuanPt),
+              excelNumber(pt.kandunganAir),
+              pt.saksi || "-",
+              catatan || "-",
+            ],
+            [6, 13, 16, 17, 22, 24, 25],
+          );
+        });
+      }
+      autofitWorksheet(alur, 36);
+
+      const sheetSj = workbook.addWorksheet("Surat Jalan");
+      addExcelHeaderRow(sheetSj, [
+        "No",
+        "ID",
+        "Nomor",
+        "Tanggal",
+        "Mitra",
+        "Volume",
+        "Volume (Barrel)",
+        "Satuan",
+        "Plat",
+        "Supir",
+        "Status",
+      ]);
+      if (!uniqueSuratJalan.length) {
+        addEmptySheetNote(sheetSj, "Tidak ada surat jalan terkait.");
+      } else {
+        uniqueSuratJalan.forEach((sj, index) => {
+          const satuan = sj.satuanVolume?.satuan || "Barrel";
+          addExcelDataRow(
+            sheetSj,
+            [
+              index + 1,
+              sj.id,
+              sj.nomor || "-",
+              formatTanggal(sj.tanggal),
+              sj.mitra?.nama || "-",
+              excelNumber(sj.volume),
+              volumeBarrelExcel(sj.volume, satuan),
+              satuan,
+              sj.transportir?.plat || "-",
+              sj.supir?.nama || "-",
+              sj.statusSuratJalan?.status || "-",
+            ],
+            [6, 7],
+          );
+        });
+      }
+      autofitWorksheet(sheetSj);
+
+      const sheetKp = workbook.addWorksheet("Konfirmasi Penerimaan");
+      addExcelHeaderRow(sheetKp, [
+        "No",
+        "ID",
+        "Nomor",
+        "Nomor Surat Jalan",
+        "Tanggal Terima",
+        "Jam Kedatangan",
+        "Volume Diterima",
+        "Volume Diterima (Barrel)",
+        "Tinggi Cairan",
+        "Volume Air",
+        "Volume Akhir",
+        "SG",
+        "API",
+        "BSNW",
+        "Petugas PK",
+        "Petugas Lab",
+        "Catatan",
+      ]);
+      if (!uniqueKonfirmasi.length) {
+        addEmptySheetNote(
+          sheetKp,
+          "Tidak ada konfirmasi penerimaan terkait.",
+        );
+      } else {
+        uniqueKonfirmasi.forEach((kp, index) => {
+          const sj = kp.suratJalan;
+          const satuan =
+            kp.satuanVolume?.satuan || sj?.satuanVolume?.satuan || "Drum";
+          addExcelDataRow(
+            sheetKp,
+            [
+              index + 1,
+              kp.id,
+              kp.nomor || "-",
+              sj?.nomor || (sj?.id ? `Surat Jalan #${sj.id}` : "-"),
+              formatTanggal(kp.tanggal),
+              formatJam(kp.jamKedatangan),
+              excelNumber(kp.volume),
+              volumeBarrelExcel(kp.volume, satuan),
+              excelNumber(kp.tinggiCairan),
+              excelNumber(kp.volumeAir),
+              excelNumber(kp.volumeAkhir),
+              excelNumber(kp.SG),
+              excelNumber(kp.api),
+              excelNumber(kp.BSNW),
+              kp.userPK?.nama || "-",
+              kp.userLab?.nama || "-",
+              kp.catatan || "-",
+            ],
+            [7, 8, 9, 10, 11, 12, 13, 14],
+          );
+        });
+      }
+      autofitWorksheet(sheetKp);
+
+      const sheetBast = workbook.addWorksheet("Pengisian Tanki BAST");
+      addExcelHeaderRow(sheetBast, [
+        "No",
+        "ID",
+        "Nomor Surat BAST",
+        "Tanggal Pengisian",
+        "Jam",
+        "Tanki",
+        "Gross",
+        "Gross (Barrel)",
+        "Net",
+        "Net (Barrel)",
+        "Kandungan Air",
+        "BSW",
+        "Penampilan Visual",
+        "Warna",
+        "Flow Meter",
+        "Saksi",
+        "Surat Jalan terkait",
+        "Catatan",
+      ]);
+      if (!pengisianList.length) {
+        addEmptySheetNote(sheetBast, "Tidak ada data pengisian tanki (BAST).");
+      } else {
+        pengisianList.forEach((pt, index) => {
+          const satuan = pt.satuanVolume?.satuan || "Barrel";
+          const sjNomor = (pt.konfirmasiPenerimaans || [])
+            .map((kp) => kp.suratJalan?.nomor)
+            .filter(Boolean)
+            .join(", ");
+          addExcelDataRow(
+            sheetBast,
+            [
+              index + 1,
+              pt.id,
+              pt.nomorSurat || "-",
+              formatTanggal(pt.tanggal),
+              formatJam(pt.jam),
+              pt.tanki?.kode || "-",
+              excelNumber(pt.gross),
+              volumeBarrelExcel(pt.gross, satuan),
+              excelNumber(pt.net),
+              volumeBarrelExcel(pt.net, satuan),
+              excelNumber(pt.kandunganAir),
+              excelNumber(pt.BSW),
+              pt.penampilanVisual || "-",
+              pt.warna || "-",
+              excelNumber(pt.flowMeter),
+              pt.saksi || "-",
+              sjNomor || "-",
+              pt.catatan || "-",
+            ],
+            [7, 8, 9, 10, 11, 12, 15],
+          );
+        });
+      }
+      autofitWorksheet(sheetBast);
+
+      const sheetBa = workbook.addWorksheet("BA Bongkar");
+      addExcelHeaderRow(sheetBa, [
+        "No",
+        "ID BA",
+        "Tanggal",
+        "Tangki",
+        "Ukuran Cairan (cm)",
+        "Ukuran Air (cm)",
+        "Factor Tank",
+        "Volume (Barrel)",
+        "Volume",
+        "Dibuat oleh",
+      ]);
+      const tankRows = [...tankMap.entries()];
+      if (!tankRows.length) {
+        addExcelDataRow(sheetBa, [
+          1,
+          ba?.id || "-",
+          formatTanggal(ba?.tanggal),
+          tankiLabels,
+          excelNumber(ba?.ukuranCairan),
+          excelNumber(ba?.ukuranAir),
+          "-",
+          baBongkarTotal.barrel ?? "",
+          volumeLabelExcel(baBongkarTotal.barrel, "barrel"),
+          ba?.userKPBPN?.nama || "-",
+        ], [5, 6, 8]);
+      } else {
+        tankRows.forEach(([tangkiId, tank], index) => {
+          const volume = calcVolumeBarrel(
+            tank.ukuranCairan,
+            tank.ukuranAir,
+            tank.factorTank,
+          );
+          addExcelDataRow(
+            sheetBa,
+            [
+              index + 1,
+              ba?.id || "-",
+              formatTanggal(ba?.tanggal),
+              tank.kode || `#${tangkiId}`,
+              excelNumber(tank.ukuranCairan),
+              excelNumber(tank.ukuranAir),
+              excelNumber(tank.factorTank),
+              volume ?? "",
+              volumeLabelExcel(volume, "barrel"),
+              ba?.userKPBPN?.nama || "-",
+            ],
+            [5, 6, 7, 8],
+          );
+        });
+      }
+      autofitWorksheet(sheetBa);
+
+      const ujiLabList = ba?.ujiLabK3S || [];
+      const sheetLab = workbook.addWorksheet("Uji Lab K3S");
+      addExcelHeaderRow(sheetLab, [
+        "No",
+        "Tanggal",
+        "Tangki",
+        "API",
+        "BSNW",
+        "Suhu",
+        "SG",
+        "Kualitas",
+      ]);
+      if (!ujiLabList.length) {
+        addEmptySheetNote(sheetLab, "Tidak ada data uji lab K3S.");
+      } else {
+        ujiLabList.forEach((lab, index) => {
+          addExcelDataRow(
+            sheetLab,
+            [
+              index + 1,
+              formatTanggal(lab.tanggal),
+              lab.tanki?.kode || "-",
+              excelNumber(lab.api),
+              excelNumber(lab.BSNW),
+              excelNumber(lab.suhu),
+              excelNumber(lab.sg),
+              lab.kualitas || "-",
+            ],
+            [4, 5, 6, 7],
+          );
+        });
+      }
+      autofitWorksheet(sheetLab);
+
+      fillProduksiSheet(workbook.addWorksheet("Produksi Sumur K3S"));
+
+      const tanggalFile = data.tanggal
+        ? new Date(data.tanggal).toISOString().split("T")[0]
+        : new Date().toISOString().split("T")[0];
+      await downloadWorkbook(
+        workbook,
+        `Arsip_BAK3S_${data.id}_${tanggalFile}.xlsx`,
+      );
+
+      toast({
+        title: "Berhasil",
+        description:
+          "File Excel arsip BAK3S berhasil diunduh (surat jalan sampai BAK3S).",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Gagal",
+        description: err.message || "Gagal mengekspor arsip BAK3S ke Excel",
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   const renderDokumen = (dokumen) => {
     if (!dokumen) return "-";
     return (
@@ -1241,25 +1819,46 @@ function DetailBAK3S({ match }) {
             >
               ← Kembali ke BA Bongkar
             </Button>
-            <Box minW={0}>
-              <Heading
-                color="kpbpn"
-                size={{ base: "md", md: "lg" }}
-                wordBreak="break-word"
-              >
-                Detail BAK3S
-              </Heading>
-              {data && (
-                <HStack mt={2} spacing={2} flexWrap="wrap">
-                  <Text color="gray.600" fontWeight="medium" fontSize="sm">
-                    BAK3S #{data.id}
-                  </Text>
-                  <Badge colorScheme="green">
-                    BA Bongkar #{data.BABongkarId}
-                  </Badge>
-                </HStack>
-              )}
-            </Box>
+            <Flex
+              justify="space-between"
+              align={{ base: "stretch", md: "flex-start" }}
+              gap={3}
+              wrap="wrap"
+            >
+              <Box minW={0}>
+                <Heading
+                  color="kpbpn"
+                  size={{ base: "md", md: "lg" }}
+                  wordBreak="break-word"
+                >
+                  Detail BAK3S
+                </Heading>
+                {data && (
+                  <HStack mt={2} spacing={2} flexWrap="wrap">
+                    <Text color="gray.600" fontWeight="medium" fontSize="sm">
+                      BAK3S #{data.id}
+                    </Text>
+                    <Badge colorScheme="green">
+                      BA Bongkar #{data.BABongkarId}
+                    </Badge>
+                  </HStack>
+                )}
+              </Box>
+              {data ? (
+                <Button
+                  leftIcon={<BsFileEarmarkExcel />}
+                  colorScheme="green"
+                  size="sm"
+                  onClick={exportArsipBak3sExcel}
+                  isLoading={isExporting}
+                  loadingText="Menyiapkan arsip..."
+                  isDisabled={isLoading}
+                  w={{ base: "full", sm: "auto" }}
+                >
+                  Unduh Laporan Excel
+                </Button>
+              ) : null}
+            </Flex>
           </VStack>
 
           {isLoading ? (

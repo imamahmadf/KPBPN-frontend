@@ -283,6 +283,8 @@ const initialValuesKonfirmasi = {
   nomor: "",
   tanggal: "",
   jamKedatangan: "",
+  userGougerId: null,
+  userOperatorId: null,
   volume: "",
   tinggiCairan: "",
   panjangTransportir: "",
@@ -813,6 +815,7 @@ const SuratJalan = () => {
   });
   const [loadingKendaraan, setLoadingKendaraan] = useState(false);
   const [dataSeed, setDataSeed] = useState(null);
+  const [userKPBPNOptions, setUserKPBPNOptions] = useState([]);
   const [page, setPage] = useState(0);
   const [limit] = useState(50);
   const [pages, setPages] = useState(0);
@@ -953,6 +956,8 @@ const SuratJalan = () => {
         volumeAkhir: toDecimalInput(editingKonfirmasi.volumeAkhir),
         nomor: editingKonfirmasi.nomor || "",
         catatan: editingKonfirmasi.catatan || "",
+        userGougerId: editingKonfirmasi.userGougerId ?? null,
+        userOperatorId: editingKonfirmasi.userOperatorId ?? null,
         api: toDecimalInput(editingKonfirmasi.api),
         BSNW: toDecimalInput(editingKonfirmasi.BSNW),
         SG: toDecimalInput(editingKonfirmasi.SG),
@@ -1646,6 +1651,8 @@ const SuratJalan = () => {
         formData.append("api", parseDecimalInput(values.api) ?? "");
         formData.append("BSNW", parseDecimalInput(values.BSNW) ?? "");
         formData.append("SG", parseDecimalInput(values.SG) ?? "");
+        formData.append("userGougerId", values.userGougerId ?? "");
+        formData.append("userOperatorId", values.userOperatorId ?? "");
         if (!isBongkar) {
           formData.append("nomor", String(values.nomor || "").trim());
           const volumeAkhir = calcVolumeAkhir(values.volume, values.volumeAir);
@@ -1945,6 +1952,29 @@ const SuratJalan = () => {
 
   useEffect(() => {
     fetchSeed();
+    const fetchUserKPBPN = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/user-kpbpn/get/user`, {
+          params: { page: 0, limit: 1000 },
+        });
+        setUserKPBPNOptions(
+          (res.data.result || []).map((item) => ({
+            value: item.id,
+            label: item.nama || item.namaPengguna || `Pengguna #${item.id}`,
+          })),
+        );
+      } catch (err) {
+        console.error(err);
+        toast({
+          title: "Error!",
+          description: "Gagal memuat daftar petugas",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+        });
+      }
+    };
+    fetchUserKPBPN();
   }, []);
 
   useEffect(() => {
@@ -3208,6 +3238,48 @@ const SuratJalan = () => {
 
                     {konfirmasiMode !== "tiba" && (
                       <>
+                        <FormControl>
+                          <FormLabel>Petugas Gouger</FormLabel>
+                          <Select2
+                            options={userKPBPNOptions}
+                            placeholder="Pilih petugas Gouger"
+                            value={
+                              userKPBPNOptions.find(
+                                (option) =>
+                                  option.value === values.userGougerId,
+                              ) || null
+                            }
+                            onChange={(option) =>
+                              setFieldValue(
+                                "userGougerId",
+                                option?.value ?? null,
+                              )
+                            }
+                            {...selectStyles}
+                          />
+                        </FormControl>
+
+                        <FormControl>
+                          <FormLabel>Petugas Operator</FormLabel>
+                          <Select2
+                            options={userKPBPNOptions}
+                            placeholder="Pilih petugas Operator"
+                            value={
+                              userKPBPNOptions.find(
+                                (option) =>
+                                  option.value === values.userOperatorId,
+                              ) || null
+                            }
+                            onChange={(option) =>
+                              setFieldValue(
+                                "userOperatorId",
+                                option?.value ?? null,
+                              )
+                            }
+                            {...selectStyles}
+                          />
+                        </FormControl>
+
                         <FormControl
                           isInvalid={touched.tanggal && errors.tanggal}
                         >

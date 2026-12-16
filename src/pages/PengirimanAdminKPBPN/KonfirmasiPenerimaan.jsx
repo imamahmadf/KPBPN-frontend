@@ -42,10 +42,7 @@ import {
   VStack,
 } from "@chakra-ui/react";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
-import {
-  formatVolumeNumber,
-  roundVolumeNumber,
-} from "../../lib/volumeSatuan";
+import { formatVolumeNumber, roundVolumeNumber } from "../../lib/volumeSatuan";
 import { selectIsPetugasKeamananOnly } from "../../Redux/Reducers/auth";
 import FotoPlaceholder from "../../assets/add_photo.png";
 import "../../Style/pagination.css";
@@ -100,7 +97,9 @@ const formatTanggal = (value) => {
 
 const formatJam = (value) => {
   if (!value) return "-";
-  const match = String(value).trim().match(/^(\d{1,2}):(\d{2})/);
+  const match = String(value)
+    .trim()
+    .match(/^(\d{1,2}):(\d{2})/);
   if (match) return `${match[1].padStart(2, "0")}:${match[2]}`;
   return String(value);
 };
@@ -264,7 +263,9 @@ const editHanyaVolume = (item) =>
 
 const bisaEditKonfirmasi = (item, isPetugasKeamanan) =>
   !isPetugasKeamanan &&
-  [STATUS_VOLUME, STATUS_BONGKAR].includes(item?.suratJalan?.statusSuratJalanId);
+  [STATUS_VOLUME, STATUS_BONGKAR].includes(
+    item?.suratJalan?.statusSuratJalanId,
+  );
 
 const bisaHapusKonfirmasi = (item, isPetugasKeamanan) =>
   !isPetugasKeamanan &&
@@ -551,8 +552,7 @@ function KonfirmasiPenerimaan() {
       toast({
         title: "Gagal menghapus",
         description:
-          err.response?.data?.error ||
-          "Gagal menghapus konfirmasi penerimaan",
+          err.response?.data?.error || "Gagal menghapus konfirmasi penerimaan",
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -740,7 +740,9 @@ function KonfirmasiPenerimaan() {
                       <Field label="Surat Jalan">
                         {item.suratJalan?.nomor || "-"}
                       </Field>
-                      <Field label="Tanggal">{formatTanggal(item.tanggal)}</Field>
+                      <Field label="Tanggal">
+                        {formatTanggal(item.tanggal)}
+                      </Field>
                       <Field label="Jam">{formatJam(item.jamKedatangan)}</Field>
                       <Field label="Mitra">
                         {item.suratJalan?.mitra?.nama || "-"}
@@ -763,13 +765,19 @@ function KonfirmasiPenerimaan() {
                       <Field label="Tinggi Cairan (cm)">
                         {formatAngka(item.tinggiCairan)}
                       </Field>
-                      <Field label="Volume Air">{formatAngka(item.volumeAir)}</Field>
+                      <Field label="Volume Air">
+                        {formatAngka(item.volumeAir)}
+                      </Field>
                       <Field label="Volume Akhir">
                         {formatAngka(item.volumeAkhir)}
                       </Field>
                     </SimpleGrid>
                     <HStack flexWrap="wrap">
-                      <Button size="sm" variant="outline" onClick={() => openDetail(item)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openDetail(item)}
+                      >
                         Detail
                       </Button>
                       {bisaEditKonfirmasi(item, isPetugasKeamanan) && (
@@ -881,7 +889,9 @@ function KonfirmasiPenerimaan() {
                       <Td>{item.suratJalan?.transportir?.plat || "-"}</Td>
                       <Td>{item.suratJalan?.supir?.nama || "-"}</Td>
                       <Td>
-                        <Badge colorScheme={statusBadgeColor(statusLabel(item))}>
+                        <Badge
+                          colorScheme={statusBadgeColor(statusLabel(item))}
+                        >
                           {statusLabel(item) || "-"}
                         </Badge>
                       </Td>
@@ -992,7 +1002,12 @@ function KonfirmasiPenerimaan() {
         </Container>
       </Box>
 
-      <Modal isOpen={isOpen} onClose={onClose} size="xl" scrollBehavior="inside">
+      <Modal
+        isOpen={isOpen}
+        onClose={onClose}
+        size="xl"
+        scrollBehavior="inside"
+      >
         <ModalOverlay />
         <ModalContent>
           <ModalHeader>Detail Konfirmasi Penerimaan</ModalHeader>
@@ -1030,7 +1045,9 @@ function KonfirmasiPenerimaan() {
                 <Field label="Tinggi Cairan (cm)">
                   {formatAngka(selected.tinggiCairan)}
                 </Field>
-                <Field label="Volume Air">{formatAngka(selected.volumeAir)}</Field>
+                <Field label="Volume Air">
+                  {formatAngka(selected.volumeAir)}
+                </Field>
                 <Field label="Volume Akhir">
                   {formatAngka(selected.volumeAkhir)}
                 </Field>
@@ -1038,7 +1055,17 @@ function KonfirmasiPenerimaan() {
                 <Field label="API">{formatAngka(selected.api)}</Field>
                 <Field label="BSNW">{formatAngka(selected.BSNW)}</Field>
                 <Field label="Petugas PK">{selected.userPK?.nama || "-"}</Field>
-                <Field label="Petugas Lab">{selected.userLab?.nama || "-"}</Field>
+                <Field label="Petugas Lab">
+                  {selected.userLab?.nama || "-"}
+                </Field>
+
+                <Field label="Nama Petugas Gouger">
+                  {selected.userGouger?.nama || "-"}
+                </Field>
+
+                <Field label="Nama Petugas Operator">
+                  {selected.userOperator?.nama || "-"}
+                </Field>
                 <Box gridColumn={{ sm: "span 2" }}>
                   <Field label="Catatan">{selected.catatan || "-"}</Field>
                 </Box>
@@ -1164,198 +1191,203 @@ function KonfirmasiPenerimaan() {
             }) => {
               const hanyaVolume = editHanyaVolume(editing);
               return (
-              <Box as={Form} id="form-edit-konfirmasi">
-                <ModalBody>
-                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                    <FormControl
-                      isInvalid={touched.nomor && errors.nomor}
-                      gridColumn={{ md: "span 2" }}
-                    >
-                      <FormLabel>Nomor Konfirmasi</FormLabel>
-                      <Input
-                        name="nomor"
-                        bgColor="terang"
-                        value={values.nomor}
-                        onChange={handleChange}
-                        onBlur={handleBlur}
-                        placeholder="Masukkan nomor konfirmasi"
-                      />
-                      <FormErrorMessage>{errors.nomor}</FormErrorMessage>
-                    </FormControl>
-
-                    {!hanyaVolume && (
-                      <FormControl isInvalid={touched.tanggal && errors.tanggal}>
-                        <FormLabel>Tanggal</FormLabel>
+                <Box as={Form} id="form-edit-konfirmasi">
+                  <ModalBody>
+                    <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                      <FormControl
+                        isInvalid={touched.nomor && errors.nomor}
+                        gridColumn={{ md: "span 2" }}
+                      >
+                        <FormLabel>Nomor Konfirmasi</FormLabel>
                         <Input
-                          name="tanggal"
-                          type="date"
+                          name="nomor"
                           bgColor="terang"
-                          value={values.tanggal}
+                          value={values.nomor}
                           onChange={handleChange}
                           onBlur={handleBlur}
+                          placeholder="Masukkan nomor konfirmasi"
                         />
-                        <FormErrorMessage>{errors.tanggal}</FormErrorMessage>
+                        <FormErrorMessage>{errors.nomor}</FormErrorMessage>
                       </FormControl>
-                    )}
 
-                    <FormControl>
-                      <FormLabel>Tinggi Cairan (cm)</FormLabel>
-                      <Input
-                        isReadOnly
-                        bgColor="gray.50"
-                        value={formatAngka(editing?.tinggiCairan)}
-                      />
-                    </FormControl>
-
-                    <FormControl isInvalid={touched.volume && errors.volume}>
-                      <FormLabel>Volume</FormLabel>
-                      <Input
-                        name="volume"
-                        type="number"
-                        bgColor="terang"
-                        value={values.volume}
-                        onChange={handleChange}
-                        onBlur={handleBlur}
-                        placeholder="Masukkan volume diterima"
-                      />
-                      <FormErrorMessage>{errors.volume}</FormErrorMessage>
-                    </FormControl>
-
-                    {[
-                      ["volumeAir", "Volume Air"],
-                      ...(!hanyaVolume
-                        ? [
-                            ["api", "API"],
-                            ["BSNW", "BSNW"],
-                            ["SG", "SG"],
-                          ]
-                        : []),
-                    ].map(([name, label]) => (
-                      <FormControl
-                        key={name}
-                        isInvalid={touched[name] && errors[name]}
-                      >
-                        <FormLabel>{label}</FormLabel>
-                        <Input
-                          name={name}
-                          type="text"
-                          inputMode="decimal"
-                          lang="id-ID"
-                          autoComplete="off"
-                          bgColor="terang"
-                          value={values[name]}
-                          onChange={handleDecimalFieldChange(
-                            setFieldValue,
-                            name,
-                          )}
-                          onBlur={handleBlur}
-                          placeholder="Contoh: 0,5"
-                        />
-                        <FormErrorMessage>{errors[name]}</FormErrorMessage>
-                      </FormControl>
-                    ))}
-
-                    <FormControl>
-                      <FormLabel>Volume Akhir</FormLabel>
-                      <Input
-                        isReadOnly
-                        bgColor="gray.50"
-                        value={(() => {
-                          const akhir = calcVolumeAkhir(
-                            values.volume,
-                            values.volumeAir,
-                          );
-                          return akhir == null ? "" : formatVolumeNumber(akhir);
-                        })()}
-                      />
-                      <Text fontSize="xs" color="gray.500" mt={1}>
-                        Volume akhir = volume − volume air
-                      </Text>
-                    </FormControl>
-
-                    {!hanyaVolume && (
-                      <>
-                        <FormControl gridColumn={{ md: "span 2" }}>
-                          <FormLabel>Catatan</FormLabel>
-                          <Textarea
-                            name="catatan"
+                      {!hanyaVolume && (
+                        <FormControl
+                          isInvalid={touched.tanggal && errors.tanggal}
+                        >
+                          <FormLabel>Tanggal</FormLabel>
+                          <Input
+                            name="tanggal"
+                            type="date"
                             bgColor="terang"
-                            value={values.catatan}
+                            value={values.tanggal}
                             onChange={handleChange}
                             onBlur={handleBlur}
-                            placeholder="Catatan tambahan (opsional)"
-                            rows={3}
                           />
+                          <FormErrorMessage>{errors.tanggal}</FormErrorMessage>
                         </FormControl>
+                      )}
 
-                        <Box gridColumn={{ md: "span 2" }}>
-                          <FileUploadField
-                            label="Foto Lab"
-                            preview={values.fotoLabPreview}
-                            touched={touched.fotoLab}
-                            error={errors.fotoLab}
-                            onChange={(file) => {
-                              setFieldValue("fotoLab", file);
-                              setFieldValue(
-                                "fotoLabPreview",
-                                file
-                                  ? URL.createObjectURL(file)
-                                  : getImageUrl(editing?.fotoLab) || "",
-                              );
-                              setFieldTouched("fotoLab", true);
-                            }}
+                      <FormControl>
+                        <FormLabel>Tinggi Cairan (cm)</FormLabel>
+                        <Input
+                          isReadOnly
+                          bgColor="gray.50"
+                          value={formatAngka(editing?.tinggiCairan)}
+                        />
+                      </FormControl>
+
+                      <FormControl isInvalid={touched.volume && errors.volume}>
+                        <FormLabel>Volume</FormLabel>
+                        <Input
+                          name="volume"
+                          type="number"
+                          bgColor="terang"
+                          value={values.volume}
+                          onChange={handleChange}
+                          onBlur={handleBlur}
+                          placeholder="Masukkan volume diterima"
+                        />
+                        <FormErrorMessage>{errors.volume}</FormErrorMessage>
+                      </FormControl>
+
+                      {[
+                        ["volumeAir", "Volume Air"],
+                        ...(!hanyaVolume
+                          ? [
+                              ["api", "API"],
+                              ["BSNW", "BSNW"],
+                              ["SG", "SG"],
+                            ]
+                          : []),
+                      ].map(([name, label]) => (
+                        <FormControl
+                          key={name}
+                          isInvalid={touched[name] && errors[name]}
+                        >
+                          <FormLabel>{label}</FormLabel>
+                          <Input
+                            name={name}
+                            type="text"
+                            inputMode="decimal"
+                            lang="id-ID"
+                            autoComplete="off"
+                            bgColor="terang"
+                            value={values[name]}
+                            onChange={handleDecimalFieldChange(
+                              setFieldValue,
+                              name,
+                            )}
+                            onBlur={handleBlur}
+                            placeholder="Contoh: 0,5"
                           />
-                        </Box>
-                      </>
-                    )}
-                  </SimpleGrid>
-                </ModalBody>
-                <ModalFooter gap={2} flexWrap="wrap">
-                  <Button variant="ghost" onClick={closeEdit}>
-                    Batal
-                  </Button>
-                  <Button
-                    variant="primary"
-                    type="submit"
-                    form="form-edit-konfirmasi"
-                    isLoading={isSubmitting}
-                    onClick={async (event) => {
-                      event.preventDefault();
-                      const formErrors = await validateForm();
-                      setTouched(
-                        editHanyaVolume(editing)
-                          ? {
-                              nomor: true,
-                              volume: true,
-                              volumeAir: true,
-                            }
-                          : {
-                              nomor: true,
-                              tanggal: true,
-                              volume: true,
-                              volumeAir: true,
-                              api: true,
-                              BSNW: true,
-                              SG: true,
-                            },
-                      );
-                      if (Object.keys(formErrors || {}).length) {
-                        toast({
-                          title: "Form belum lengkap",
-                          description: "Periksa kembali isian yang wajib diisi",
-                          status: "warning",
-                          duration: 4000,
-                          isClosable: true,
-                        });
-                        return;
-                      }
-                      await submitForm();
-                    }}
-                  >
-                    Simpan Perubahan
-                  </Button>
-                </ModalFooter>
-              </Box>
+                          <FormErrorMessage>{errors[name]}</FormErrorMessage>
+                        </FormControl>
+                      ))}
+
+                      <FormControl>
+                        <FormLabel>Volume Akhir</FormLabel>
+                        <Input
+                          isReadOnly
+                          bgColor="gray.50"
+                          value={(() => {
+                            const akhir = calcVolumeAkhir(
+                              values.volume,
+                              values.volumeAir,
+                            );
+                            return akhir == null
+                              ? ""
+                              : formatVolumeNumber(akhir);
+                          })()}
+                        />
+                        <Text fontSize="xs" color="gray.500" mt={1}>
+                          Volume akhir = volume − volume air
+                        </Text>
+                      </FormControl>
+
+                      {!hanyaVolume && (
+                        <>
+                          <FormControl gridColumn={{ md: "span 2" }}>
+                            <FormLabel>Catatan</FormLabel>
+                            <Textarea
+                              name="catatan"
+                              bgColor="terang"
+                              value={values.catatan}
+                              onChange={handleChange}
+                              onBlur={handleBlur}
+                              placeholder="Catatan tambahan (opsional)"
+                              rows={3}
+                            />
+                          </FormControl>
+
+                          <Box gridColumn={{ md: "span 2" }}>
+                            <FileUploadField
+                              label="Foto Lab"
+                              preview={values.fotoLabPreview}
+                              touched={touched.fotoLab}
+                              error={errors.fotoLab}
+                              onChange={(file) => {
+                                setFieldValue("fotoLab", file);
+                                setFieldValue(
+                                  "fotoLabPreview",
+                                  file
+                                    ? URL.createObjectURL(file)
+                                    : getImageUrl(editing?.fotoLab) || "",
+                                );
+                                setFieldTouched("fotoLab", true);
+                              }}
+                            />
+                          </Box>
+                        </>
+                      )}
+                    </SimpleGrid>
+                  </ModalBody>
+                  <ModalFooter gap={2} flexWrap="wrap">
+                    <Button variant="ghost" onClick={closeEdit}>
+                      Batal
+                    </Button>
+                    <Button
+                      variant="primary"
+                      type="submit"
+                      form="form-edit-konfirmasi"
+                      isLoading={isSubmitting}
+                      onClick={async (event) => {
+                        event.preventDefault();
+                        const formErrors = await validateForm();
+                        setTouched(
+                          editHanyaVolume(editing)
+                            ? {
+                                nomor: true,
+                                volume: true,
+                                volumeAir: true,
+                              }
+                            : {
+                                nomor: true,
+                                tanggal: true,
+                                volume: true,
+                                volumeAir: true,
+                                api: true,
+                                BSNW: true,
+                                SG: true,
+                              },
+                        );
+                        if (Object.keys(formErrors || {}).length) {
+                          toast({
+                            title: "Form belum lengkap",
+                            description:
+                              "Periksa kembali isian yang wajib diisi",
+                            status: "warning",
+                            duration: 4000,
+                            isClosable: true,
+                          });
+                          return;
+                        }
+                        await submitForm();
+                      }}
+                    >
+                      Simpan Perubahan
+                    </Button>
+                  </ModalFooter>
+                </Box>
               );
             }}
           </Formik>
@@ -1398,10 +1430,7 @@ function KonfirmasiPenerimaan() {
                 : "Nomor, volume, data lab, dan foto lab dihapus. Jam kedatangan dan foto kedatangan tetap disimpan. Status surat jalan dikembalikan ke TIBA. Data yang sudah dipakai pada pengisian tanki tidak dapat dihapus."}
             </Text>
           </ModalBody>
-          <ModalFooter
-            flexDir={{ base: "column-reverse", sm: "row" }}
-            gap={2}
-          >
+          <ModalFooter flexDir={{ base: "column-reverse", sm: "row" }} gap={2}>
             <Button
               variant="outline"
               w={{ base: "full", sm: "auto" }}

@@ -2477,6 +2477,7 @@ const BABongkar = () => {
                             <Input
                               type="number"
                               min={0}
+                              step="0.001"
                               size="sm"
                               value={ukuran.ukuranCairan}
                               onChange={(e) =>
@@ -2504,6 +2505,7 @@ const BABongkar = () => {
                             <Input
                               type="number"
                               min={0}
+                              step="0.001"
                               size="sm"
                               value={ukuran.ukuranAir}
                               onChange={(e) =>
