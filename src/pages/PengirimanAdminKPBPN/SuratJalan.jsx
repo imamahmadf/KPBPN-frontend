@@ -279,6 +279,34 @@ const konfirmasiEditSchema = konfirmasiBongkarSchema.shape({
   volumeAir: volumeAirSchema,
 });
 
+const kualitasDecimalFieldSchema = (label) =>
+  decimalFieldSchema(label).test(
+    "decimal-precision",
+    `${label} maksimal 2 angka desimal`,
+    (value) => {
+      const str = String(value ?? "")
+        .trim()
+        .replace(",", ".");
+      const parsed = parseDecimalInput(value);
+      return (
+        parsed !== null &&
+        parsed <= 99999999.99 &&
+        /^\d+(?:\.\d{1,2})?$/.test(str)
+      );
+    },
+  );
+
+const ujiLabMobilSchema = Yup.object({
+  hasilAtas: kualitasDecimalFieldSchema("Hasil atas"),
+  hasilTengah: kualitasDecimalFieldSchema("Hasil tengah"),
+  hasilBawah: kualitasDecimalFieldSchema("Hasil bawah"),
+  sg: kualitasDecimalFieldSchema("SG"),
+  api: kualitasDecimalFieldSchema("API"),
+  fotoAtas: optionalFotoSchema("Foto atas tidak valid"),
+  fotoTengah: optionalFotoSchema("Foto tengah tidak valid"),
+  fotoBawah: optionalFotoSchema("Foto bawah tidak valid"),
+});
+
 const initialValuesKonfirmasi = {
   nomor: "",
   tanggal: "",
@@ -299,6 +327,20 @@ const initialValuesKonfirmasi = {
   fotoPreview: "",
   fotoLab: null,
   fotoLabPreview: "",
+};
+
+const initialValuesUjiLabMobil = {
+  hasilAtas: "",
+  hasilTengah: "",
+  hasilBawah: "",
+  sg: "",
+  api: "",
+  fotoAtas: null,
+  fotoAtasPreview: "",
+  fotoTengah: null,
+  fotoTengahPreview: "",
+  fotoBawah: null,
+  fotoBawahPreview: "",
 };
 
 const FileUploadField = ({
@@ -760,6 +802,7 @@ const SuratJalan = () => {
   const dataListRef = useRef(null);
   const formikRefKonfirmasi = useRef(null);
   const formikRefEdit = useRef(null);
+  const formikRefKualitas = useRef(null);
   const {
     isOpen: isEditOpen,
     onOpen: onEditOpen,
@@ -771,14 +814,14 @@ const SuratJalan = () => {
     onClose: onKonfirmasiClose,
   } = useDisclosure();
   const {
+    isOpen: isKualitasOpen,
+    onOpen: onKualitasOpen,
+    onClose: onKualitasClose,
+  } = useDisclosure();
+  const {
     isOpen: isDetailKonfirmasiOpen,
     onOpen: onDetailKonfirmasiOpen,
     onClose: onDetailKonfirmasiClose,
-  } = useDisclosure();
-  const {
-    isOpen: isPreviewFotoOpen,
-    onOpen: onPreviewFotoOpen,
-    onClose: onPreviewFotoClose,
   } = useDisclosure();
   const {
     isOpen: isDeleteOpen,
@@ -790,10 +833,6 @@ const SuratJalan = () => {
     onOpen: onBatalOpen,
     onClose: onBatalClose,
   } = useDisclosure();
-  const [previewFoto, setPreviewFoto] = useState("");
-  const [previewFotoTitle, setPreviewFotoTitle] = useState(
-    "Foto Bukti Penerimaan",
-  );
   const [selectedSuratJalan, setSelectedSuratJalan] = useState(null);
   const [editingSuratJalan, setEditingSuratJalan] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -806,6 +845,8 @@ const SuratJalan = () => {
   const [loadingDetailKonfirmasi, setLoadingDetailKonfirmasi] = useState(false);
   const [editingKonfirmasi, setEditingKonfirmasi] = useState(null);
   const [konfirmasiMode, setKonfirmasiMode] = useState("tiba");
+  const [selectedKonfirmasiKualitas, setSelectedKonfirmasiKualitas] =
+    useState(null);
 
   const [dataSuratJalan, setDataSuratJalan] = useState([]);
   const [kendaraanOperasional, setKendaraanOperasional] = useState({
@@ -950,7 +991,9 @@ const SuratJalan = () => {
         panjangTransportir: toDecimalInput(
           selectedSuratJalan?.transportir?.panjang,
         ),
-        lebarTransportir: toDecimalInput(selectedSuratJalan?.transportir?.lebar),
+        lebarTransportir: toDecimalInput(
+          selectedSuratJalan?.transportir?.lebar,
+        ),
         tinggiCairan: toDecimalInput(editingKonfirmasi.tinggiCairan),
         volumeAir: toDecimalInput(editingKonfirmasi.volumeAir),
         volumeAkhir: toDecimalInput(editingKonfirmasi.volumeAkhir),
@@ -1362,6 +1405,39 @@ const SuratJalan = () => {
     return list[0];
   };
 
+  const openKonfirmasiKualitasFromList = async (item) => {
+    if (
+      denyPetugasKeamanan(
+        "Petugas Keamanan tidak dapat melakukan konfirmasi kualitas",
+      )
+    ) {
+      return;
+    }
+
+    try {
+      const kp = await loadKonfirmasiForSuratJalan(item);
+      if (!kp) return;
+      setSelectedKonfirmasiKualitas(kp);
+      onKualitasOpen();
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Error!",
+        description:
+          err.response?.data?.error || "Gagal memuat data konfirmasi kualitas",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    }
+  };
+
+  const handleCloseKualitasModal = () => {
+    formikRefKualitas.current?.resetForm();
+    setSelectedKonfirmasiKualitas(null);
+    onKualitasClose();
+  };
+
   const openKonfirmasiVolumeBongkarFromList = async (item) => {
     if (
       denyPetugasKeamanan(
@@ -1443,17 +1519,7 @@ const SuratJalan = () => {
   const handleCloseDetailKonfirmasiModal = () => {
     setSelectedSuratJalanDetail(null);
     setDataKonfirmasi([]);
-    setPreviewFoto("");
-    setPreviewFotoTitle("Foto Bukti Penerimaan");
     onDetailKonfirmasiClose();
-  };
-
-  const showPreviewFoto = (path, title = "Foto Bukti Penerimaan") => {
-    const url = getImageUrl(path);
-    if (!url) return;
-    setPreviewFoto(url);
-    setPreviewFotoTitle(title);
-    onPreviewFotoOpen();
   };
 
   const unduhBeritaAcara = async (konfirmasiId) => {
@@ -1638,7 +1704,10 @@ const SuratJalan = () => {
       } else {
         formData.append("tahap", konfirmasiMode);
         if (isVolumeBongkar) {
-          formData.append("tinggiCairan", parseDecimalInput(values.tinggiCairan));
+          formData.append(
+            "tinggiCairan",
+            parseDecimalInput(values.tinggiCairan),
+          );
           formData.append("volume", parseDecimalInput(values.volume));
           formData.append("volumeAir", parseDecimalInput(values.volumeAir));
           const panjang = parseDecimalInput(values.panjangTransportir);
@@ -1724,7 +1793,10 @@ const SuratJalan = () => {
             ? {
                 ...current,
                 statusSuratJalanId: 5,
-                statusSuratJalan: { ...current.statusSuratJalan, status: "BONGKAR" },
+                statusSuratJalan: {
+                  ...current.statusSuratJalan,
+                  status: "BONGKAR",
+                },
               }
             : current,
         );
@@ -1753,6 +1825,67 @@ const SuratJalan = () => {
               : konfirmasiMode === "bongkar"
                 ? "Gagal menyimpan konfirmasi bongkar"
                 : "Gagal memperbarui konfirmasi penerimaan"),
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const submitUjiLabMobil = async (values, { setSubmitting }) => {
+    const konfirmasiId = selectedKonfirmasiKualitas?.id;
+    if (!konfirmasiId) {
+      setSubmitting(false);
+      toast({
+        title: "Error!",
+        description: "Data konfirmasi penerimaan tidak ditemukan",
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    try {
+      const formData = new FormData();
+      ["hasilAtas", "hasilTengah", "hasilBawah", "sg", "api"].forEach((field) =>
+        formData.append(field, parseDecimalInput(values[field])),
+      );
+      ["fotoAtas", "fotoTengah", "fotoBawah"].forEach((field) => {
+        if (values[field] instanceof File)
+          formData.append(field, values[field]);
+      });
+
+      await axios.post(
+        `${API_BASE}/pengiriman/post/konfirmasi-kualitas/${konfirmasiId}`,
+        formData,
+      );
+
+      toast({
+        title: "Berhasil",
+        description: "Konfirmasi kualitas berhasil disimpan",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+      onKualitasClose();
+      setSelectedKonfirmasiKualitas(null);
+      const suratJalanId = selectedKonfirmasiKualitas.suratJalanId;
+      if (suratJalanId) {
+        try {
+          await refreshDataKonfirmasi(suratJalanId);
+        } catch (refreshErr) {
+          console.error(refreshErr);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Error!",
+        description:
+          err.response?.data?.error || "Gagal menyimpan konfirmasi kualitas",
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -1854,6 +1987,11 @@ const SuratJalan = () => {
           onClick: () => openKonfirmasiVolumeBongkarFromList(item),
         },
         {
+          key: "konfirmasi-kualitas",
+          label: "Konfirmasi Kualitas",
+          onClick: () => openKonfirmasiKualitasFromList(item),
+        },
+        {
           key: "detail-konfirmasi",
           label: "Detail Konfirmasi",
           onClick: () => openDetailKonfirmasiModal(item),
@@ -1867,6 +2005,11 @@ const SuratJalan = () => {
           key: "konfirmasi-bongkar",
           label: "Konfirmasi Bongkar",
           onClick: () => openKonfirmasiBongkarFromList(item),
+        },
+        {
+          key: "konfirmasi-kualitas",
+          label: "Konfirmasi Kualitas",
+          onClick: () => openKonfirmasiKualitasFromList(item),
         },
         {
           key: "detail-konfirmasi",
@@ -1883,6 +2026,11 @@ const SuratJalan = () => {
 
     if (item.statusSuratJalanId === 5) {
       actions.push(
+        {
+          key: "konfirmasi-kualitas",
+          label: "Konfirmasi Kualitas",
+          onClick: () => openKonfirmasiKualitasFromList(item),
+        },
         {
           key: "detail-konfirmasi",
           label: "Detail Konfirmasi",
@@ -2258,82 +2406,83 @@ const SuratJalan = () => {
               ) : dataSuratJalan?.length > 0 ? (
                 <Stack spacing={4}>
                   {dataSuratJalan.map((item, index) => {
-                    const volumeSesuaiProduksi = isVolumeSamaTotalProduksi(item);
+                    const volumeSesuaiProduksi =
+                      isVolumeSamaTotalProduksi(item);
 
                     return (
-                    <Box
-                      key={item.id}
-                      p={4}
-                      borderRadius="lg"
-                      border="1px solid"
-                      borderColor={
-                        volumeSesuaiProduksi ? "green.300" : "gray.200"
-                      }
-                      bg={volumeSesuaiProduksi ? "green.50" : "white"}
-                      boxShadow={
-                        volumeSesuaiProduksi
-                          ? "inset 4px 0 0 var(--chakra-colors-green-400)"
-                          : "sm"
-                      }
-                    >
-                      <HStack
-                        justify="space-between"
-                        align="start"
-                        mb={3}
-                        flexWrap="wrap"
-                        gap={2}
+                      <Box
+                        key={item.id}
+                        p={4}
+                        borderRadius="lg"
+                        border="1px solid"
+                        borderColor={
+                          volumeSesuaiProduksi ? "green.300" : "gray.200"
+                        }
+                        bg={volumeSesuaiProduksi ? "green.50" : "white"}
+                        boxShadow={
+                          volumeSesuaiProduksi
+                            ? "inset 4px 0 0 var(--chakra-colors-green-400)"
+                            : "sm"
+                        }
                       >
-                        <VStack align="start" spacing={1}>
-                          <Text fontSize="xs" color="gray.500">
-                            No. {page * limit + index + 1}
-                          </Text>
-                          <Text fontWeight="bold" color="kpbpn" fontSize="sm">
-                            {item.nomor || "-"}
-                          </Text>
-                          {volumeSesuaiProduksi && (
-                            <Badge colorScheme="green" variant="subtle">
-                              Produksi sesuai
-                            </Badge>
-                          )}
-                        </VStack>
-                        <Badge
-                          colorScheme={statusBadgeColor(
-                            item.statusSuratJalan?.status,
-                          )}
-                          variant="subtle"
+                        <HStack
+                          justify="space-between"
+                          align="start"
+                          mb={3}
+                          flexWrap="wrap"
+                          gap={2}
                         >
-                          {item.statusSuratJalan?.status || "-"}
-                        </Badge>
-                      </HStack>
-                      <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
-                        <MobileField label="Tanggal">
-                          {formatTanggal(item.tanggal)}
-                        </MobileField>
-                        <MobileField label="Mitra">
-                          {item.mitra?.nama || "-"}
-                        </MobileField>
-                        <MobileField label="Transportir">
-                          {item.transportir?.plat || "-"}
-                        </MobileField>
-                        <MobileField label="Stasiun Pengumpul Minyak">
-                          {item.stasiunPengumpulMinyak?.nama || "-"}
-                        </MobileField>
-                        <MobileField label="Asal Minyak">
-                          {formatAsalMinyakLabel(item.asalMinyak) || "-"}
-                        </MobileField>
-                        <MobileField label="Volume">
-                          <VolumeMultiSatuan
-                            volume={item.volume}
-                            satuan={item.satuanVolume?.satuan || "Barrel"}
-                            primarySatuan="drum"
-                          />
-                        </MobileField>
-                        <MobileField label="Supir">
-                          {item.supir?.nama || "-"}
-                        </MobileField>
-                      </SimpleGrid>
-                      <Box mt={4}>{renderAksi(item, true)}</Box>
-                    </Box>
+                          <VStack align="start" spacing={1}>
+                            <Text fontSize="xs" color="gray.500">
+                              No. {page * limit + index + 1}
+                            </Text>
+                            <Text fontWeight="bold" color="kpbpn" fontSize="sm">
+                              {item.nomor || "-"}
+                            </Text>
+                            {volumeSesuaiProduksi && (
+                              <Badge colorScheme="green" variant="subtle">
+                                Produksi sesuai
+                              </Badge>
+                            )}
+                          </VStack>
+                          <Badge
+                            colorScheme={statusBadgeColor(
+                              item.statusSuratJalan?.status,
+                            )}
+                            variant="subtle"
+                          >
+                            {item.statusSuratJalan?.status || "-"}
+                          </Badge>
+                        </HStack>
+                        <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
+                          <MobileField label="Tanggal">
+                            {formatTanggal(item.tanggal)}
+                          </MobileField>
+                          <MobileField label="Mitra">
+                            {item.mitra?.nama || "-"}
+                          </MobileField>
+                          <MobileField label="Transportir">
+                            {item.transportir?.plat || "-"}
+                          </MobileField>
+                          <MobileField label="Stasiun Pengumpul Minyak">
+                            {item.stasiunPengumpulMinyak?.nama || "-"}
+                          </MobileField>
+                          <MobileField label="Asal Minyak">
+                            {formatAsalMinyakLabel(item.asalMinyak) || "-"}
+                          </MobileField>
+                          <MobileField label="Volume">
+                            <VolumeMultiSatuan
+                              volume={item.volume}
+                              satuan={item.satuanVolume?.satuan || "Barrel"}
+                              primarySatuan="drum"
+                            />
+                          </MobileField>
+                          <MobileField label="Supir">
+                            {item.supir?.nama || "-"}
+                          </MobileField>
+                        </SimpleGrid>
+                        <Box mt={4}>{renderAksi(item, true)}</Box>
+                      </Box>
                     );
                   })}
                 </Stack>
@@ -2397,51 +2546,53 @@ const SuratJalan = () => {
                         isVolumeSamaTotalProduksi(item);
 
                       return (
-                      <Tr
-                        key={item.id}
-                        bg={volumeSesuaiProduksi ? "green.50" : undefined}
-                        boxShadow={
-                          volumeSesuaiProduksi
-                            ? "inset 4px 0 0 var(--chakra-colors-green-400)"
-                            : undefined
-                        }
-                      >
-                        <Td fontWeight="medium">{page * limit + index + 1}</Td>
-                        <Td fontWeight="medium">
-                          <VStack align="start" spacing={1}>
-                            <Text>{item.nomor || "-"}</Text>
-                            {volumeSesuaiProduksi && (
-                              <Badge colorScheme="green" variant="subtle">
-                                Produksi sesuai
-                              </Badge>
-                            )}
-                          </VStack>
-                        </Td>
-                        <Td>{formatTanggal(item.tanggal)}</Td>
-                        <Td>{item.mitra?.nama || "-"}</Td>
-                        <Td>{item.transportir?.plat || "-"}</Td>
-                        <Td>{item.stasiunPengumpulMinyak?.nama || "-"}</Td>
-                        {/* <Td>{formatAsalMinyakLabel(item.asalMinyak) || "-"}</Td> */}
-                        <Td>
-                          <VolumeMultiSatuan
-                            volume={item.volume}
-                            satuan={item.satuanVolume?.satuan || "Barrel"}
-                            primarySatuan="drum"
-                          />
-                        </Td>
-                        <Td>{item.supir?.nama || "-"}</Td>
-                        <Td>
-                          <Badge
-                            colorScheme={statusBadgeColor(
-                              item.statusSuratJalan?.status,
-                            )}
-                            variant="subtle"
-                          >
-                            {item.statusSuratJalan?.status || "-"}
-                          </Badge>
-                        </Td>
-                        <Td whiteSpace="nowrap">{renderAksi(item)}</Td>
-                      </Tr>
+                        <Tr
+                          key={item.id}
+                          bg={volumeSesuaiProduksi ? "green.50" : undefined}
+                          boxShadow={
+                            volumeSesuaiProduksi
+                              ? "inset 4px 0 0 var(--chakra-colors-green-400)"
+                              : undefined
+                          }
+                        >
+                          <Td fontWeight="medium">
+                            {page * limit + index + 1}
+                          </Td>
+                          <Td fontWeight="medium">
+                            <VStack align="start" spacing={1}>
+                              <Text>{item.nomor || "-"}</Text>
+                              {volumeSesuaiProduksi && (
+                                <Badge colorScheme="green" variant="subtle">
+                                  Produksi sesuai
+                                </Badge>
+                              )}
+                            </VStack>
+                          </Td>
+                          <Td>{formatTanggal(item.tanggal)}</Td>
+                          <Td>{item.mitra?.nama || "-"}</Td>
+                          <Td>{item.transportir?.plat || "-"}</Td>
+                          <Td>{item.stasiunPengumpulMinyak?.nama || "-"}</Td>
+                          {/* <Td>{formatAsalMinyakLabel(item.asalMinyak) || "-"}</Td> */}
+                          <Td>
+                            <VolumeMultiSatuan
+                              volume={item.volume}
+                              satuan={item.satuanVolume?.satuan || "Barrel"}
+                              primarySatuan="drum"
+                            />
+                          </Td>
+                          <Td>{item.supir?.nama || "-"}</Td>
+                          <Td>
+                            <Badge
+                              colorScheme={statusBadgeColor(
+                                item.statusSuratJalan?.status,
+                              )}
+                              variant="subtle"
+                            >
+                              {item.statusSuratJalan?.status || "-"}
+                            </Badge>
+                          </Td>
+                          <Td whiteSpace="nowrap">{renderAksi(item)}</Td>
+                        </Tr>
                       );
                     })
                   ) : (
@@ -3133,8 +3284,7 @@ const SuratJalan = () => {
                             placeholder="Masukkan tinggi cairan"
                           />
                           <Text fontSize="xs" color="gray.500" mt={1}>
-                            Volume drum = tinggi × panjang × lebar ÷ 1.000 ÷
-                            200
+                            Volume drum = tinggi × panjang × lebar ÷ 1.000 ÷ 200
                           </Text>
                           <FormErrorMessage>
                             {errors.tinggiCairan}
@@ -3186,9 +3336,7 @@ const SuratJalan = () => {
                               onBlur={handleBlur}
                               placeholder="Masukkan volume diterima"
                             />
-                            <FormErrorMessage>
-                              {errors.volume}
-                            </FormErrorMessage>
+                            <FormErrorMessage>{errors.volume}</FormErrorMessage>
                           </FormControl>
                         )}
 
@@ -3211,7 +3359,9 @@ const SuratJalan = () => {
                             onBlur={handleBlur}
                             placeholder="Isi 0 jika tidak ada air"
                           />
-                          <FormErrorMessage>{errors.volumeAir}</FormErrorMessage>
+                          <FormErrorMessage>
+                            {errors.volumeAir}
+                          </FormErrorMessage>
                         </FormControl>
 
                         <FormControl>
@@ -3513,6 +3663,210 @@ const SuratJalan = () => {
       </Modal>
 
       <Modal
+        isOpen={isKualitasOpen}
+        onClose={handleCloseKualitasModal}
+        size="xl"
+        scrollBehavior="inside"
+        isCentered
+      >
+        <ModalOverlay />
+        <ModalContent {...fullModalContentProps}>
+          <ModalHeader {...fullModalHeaderProps}>
+            Konfirmasi Kualitas
+          </ModalHeader>
+          <ModalCloseButton />
+          {selectedKonfirmasiKualitas && (
+            <Box px={{ base: 4, md: 6 }} pb={2} flexShrink={0}>
+              <Text fontSize="sm" color="gray.500">
+                Surat Jalan:{" "}
+                {selectedKonfirmasiKualitas.suratJalan?.nomor ||
+                  selectedSuratJalanDetail?.nomor ||
+                  "-"}
+              </Text>
+              <Text fontSize="xs" color="gray.400" mt={1}>
+                Isi hasil pengujian bagian atas, tengah, bawah, SG, dan API.
+                Foto untuk tiap titik bersifat opsional. Setiap penyimpanan
+                menambahkan hasil uji baru ke riwayat.
+              </Text>
+            </Box>
+          )}
+          <Formik
+            innerRef={formikRefKualitas}
+            initialValues={{ ...initialValuesUjiLabMobil }}
+            enableReinitialize
+            validationSchema={ujiLabMobilSchema}
+            onSubmit={submitUjiLabMobil}
+          >
+            {({
+              values,
+              errors,
+              touched,
+              setFieldValue,
+              setFieldTouched,
+              isSubmitting,
+              validateForm,
+              setTouched,
+              submitForm,
+            }) => (
+              <Box as={Form} id="form-uji-lab-mobil" {...fullModalFormProps}>
+                <ModalBody {...fullModalBodyProps}>
+                  <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
+                    {[
+                      {
+                        field: "hasilAtas",
+                        label: "Hasil Atas",
+                        fotoField: "fotoAtas",
+                        fotoLabel: "Foto Hasil Atas",
+                      },
+                      {
+                        field: "hasilTengah",
+                        label: "Hasil Tengah",
+                        fotoField: "fotoTengah",
+                        fotoLabel: "Foto Hasil Tengah",
+                      },
+                      {
+                        field: "hasilBawah",
+                        label: "Hasil Bawah",
+                        fotoField: "fotoBawah",
+                        fotoLabel: "Foto Hasil Bawah",
+                      },
+                    ].map(({ field, label, fotoField, fotoLabel }) => (
+                      <Box
+                        key={field}
+                        p={4}
+                        border="1px solid"
+                        borderColor="gray.200"
+                        borderRadius="md"
+                        bg="white"
+                      >
+                        <FormControl
+                          mb={4}
+                          isRequired
+                          isInvalid={touched[field] && errors[field]}
+                        >
+                          <FormLabel>{label}</FormLabel>
+                          <Input
+                            name={field}
+                            type="text"
+                            inputMode="decimal"
+                            lang="id-ID"
+                            autoComplete="off"
+                            bgColor="terang"
+                            value={values[field]}
+                            onChange={handleDecimalFieldChange(
+                              setFieldValue,
+                              field,
+                            )}
+                            onBlur={() => setFieldTouched(field, true)}
+                            placeholder={`Masukkan ${label.toLowerCase()}`}
+                          />
+                          <FormErrorMessage>{errors[field]}</FormErrorMessage>
+                        </FormControl>
+                        <FileUploadField
+                          label={fotoLabel}
+                          preview={values[`${fotoField}Preview`]}
+                          touched={touched[fotoField]}
+                          error={errors[fotoField]}
+                          isRequired={false}
+                          onChange={(file) => {
+                            setFieldValue(fotoField, file);
+                            setFieldValue(
+                              `${fotoField}Preview`,
+                              file ? URL.createObjectURL(file) : "",
+                            );
+                            setFieldTouched(fotoField, true);
+                          }}
+                        />
+                      </Box>
+                    ))}
+                    {[
+                      ["sg", "SG"],
+                      ["api", "API"],
+                    ].map(([field, label]) => (
+                      <Box
+                        key={field}
+                        p={4}
+                        border="1px solid"
+                        borderColor="gray.200"
+                        borderRadius="md"
+                        bg="white"
+                      >
+                        <FormControl
+                          isRequired
+                          isInvalid={touched[field] && errors[field]}
+                        >
+                          <FormLabel>{label}</FormLabel>
+                          <Input
+                            name={field}
+                            type="text"
+                            inputMode="decimal"
+                            lang="id-ID"
+                            autoComplete="off"
+                            bgColor="terang"
+                            value={values[field]}
+                            onChange={handleDecimalFieldChange(
+                              setFieldValue,
+                              field,
+                            )}
+                            onBlur={() => setFieldTouched(field, true)}
+                            placeholder={`Masukkan ${label.toLowerCase()}`}
+                          />
+                          <FormErrorMessage>{errors[field]}</FormErrorMessage>
+                        </FormControl>
+                      </Box>
+                    ))}
+                  </SimpleGrid>
+                </ModalBody>
+                <ModalFooter {...fullModalFooterProps}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    mr={{ base: 0, sm: 3 }}
+                    onClick={handleCloseKualitasModal}
+                    w={{ base: "full", sm: "auto" }}
+                  >
+                    Batal
+                  </Button>
+                  <Button
+                    variant="primary"
+                    type="submit"
+                    form="form-uji-lab-mobil"
+                    isLoading={isSubmitting}
+                    w={{ base: "full", sm: "auto" }}
+                    onClick={async (event) => {
+                      event.preventDefault();
+                      const formErrors = await validateForm();
+                      setTouched({
+                        hasilAtas: true,
+                        hasilTengah: true,
+                        hasilBawah: true,
+                        sg: true,
+                        api: true,
+                      });
+                      if (Object.keys(formErrors || {}).length) {
+                        toast({
+                          title: "Form belum lengkap",
+                          description:
+                            "Periksa kembali hasil pengujian yang wajib diisi",
+                          status: "warning",
+                          duration: 4000,
+                          isClosable: true,
+                        });
+                        return;
+                      }
+                      await submitForm();
+                    }}
+                  >
+                    Simpan Konfirmasi Kualitas
+                  </Button>
+                </ModalFooter>
+              </Box>
+            )}
+          </Formik>
+        </ModalContent>
+      </Modal>
+
+      <Modal
         isOpen={isDetailKonfirmasiOpen}
         onClose={handleCloseDetailKonfirmasiModal}
         size="xl"
@@ -3554,32 +3908,32 @@ const SuratJalan = () => {
                     bg="gray.50"
                   >
                     {selectedSuratJalanDetail?.statusSuratJalanId === 5 && (
-                        <Flex justify="flex-end" mb={3} gap={2}>
+                      <Flex justify="flex-end" mb={3} gap={2}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => unduhBeritaAcaraDenganPesan(kp.id)}
+                        >
+                          Unduh Berita Acara
+                        </Button>
+                        {!isPetugasKeamanan && (
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => unduhBeritaAcaraDenganPesan(kp.id)}
+                            colorScheme="yellow"
+                            onClick={() =>
+                              openEditKonfirmasiModal(
+                                kp,
+                                selectedSuratJalanDetail,
+                                "edit",
+                              )
+                            }
                           >
-                            Unduh Berita Acara
+                            Edit
                           </Button>
-                          {!isPetugasKeamanan && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              colorScheme="yellow"
-                              onClick={() =>
-                                openEditKonfirmasiModal(
-                                  kp,
-                                  selectedSuratJalanDetail,
-                                  "edit",
-                                )
-                              }
-                            >
-                              Edit
-                            </Button>
-                          )}
-                        </Flex>
-                      )}
+                        )}
+                      </Flex>
+                    )}
                     {selectedSuratJalanDetail?.statusSuratJalanId === 3 &&
                       !isPetugasKeamanan && (
                         <Flex justify="flex-end" mb={3}>
@@ -3600,32 +3954,32 @@ const SuratJalan = () => {
                         </Flex>
                       )}
                     {selectedSuratJalanDetail?.statusSuratJalanId === 6 && (
-                        <Flex justify="flex-end" mb={3} gap={2}>
+                      <Flex justify="flex-end" mb={3} gap={2}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => unduhBeritaAcaraDenganPesan(kp.id)}
+                        >
+                          Unduh Berita Acara
+                        </Button>
+                        {!isPetugasKeamanan && (
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => unduhBeritaAcaraDenganPesan(kp.id)}
+                            colorScheme="orange"
+                            onClick={() =>
+                              openEditKonfirmasiModal(
+                                kp,
+                                selectedSuratJalanDetail,
+                                "bongkar",
+                              )
+                            }
                           >
-                            Unduh Berita Acara
+                            Konfirmasi Bongkar
                           </Button>
-                          {!isPetugasKeamanan && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              colorScheme="orange"
-                              onClick={() =>
-                                openEditKonfirmasiModal(
-                                  kp,
-                                  selectedSuratJalanDetail,
-                                  "bongkar",
-                                )
-                              }
-                            >
-                              Konfirmasi Bongkar
-                            </Button>
-                          )}
-                        </Flex>
-                      )}
+                        )}
+                      </Flex>
+                    )}
                     <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
                       <MobileField label="Nomor Konfirmasi">
                         {kp.nomor || "-"}
@@ -3715,13 +4069,6 @@ const SuratJalan = () => {
                               borderRadius="md"
                               border="1px solid"
                               borderColor="gray.200"
-                              cursor="pointer"
-                              onClick={() =>
-                                showPreviewFoto(
-                                  kp.foto,
-                                  "Foto Bukti Penerimaan",
-                                )
-                              }
                             />
                           ) : (
                             "-"
@@ -3740,16 +4087,141 @@ const SuratJalan = () => {
                               borderRadius="md"
                               border="1px solid"
                               borderColor="gray.200"
-                              cursor="pointer"
-                              onClick={() =>
-                                showPreviewFoto(kp.fotoLab, "Foto Lab")
-                              }
                             />
                           ) : (
                             "-"
                           )}
                         </MobileField>
                       </Box>
+                      {(kp.ujiLabMobils || []).length > 0 && (
+                        <Box
+                          gridColumn={{ sm: "span 2" }}
+                          p={3}
+                          borderRadius="md"
+                          bg="white"
+                          border="1px solid"
+                          borderColor="gray.200"
+                        >
+                          <Text fontWeight="semibold" mb={3}>
+                            Riwayat Hasil Uji Kualitas
+                          </Text>
+                          <Stack spacing={3}>
+                            {[...kp.ujiLabMobils]
+                              .sort(
+                                (a, b) =>
+                                  new Date(b.createdAt || 0) -
+                                  new Date(a.createdAt || 0),
+                              )
+                              .map((uji, index) => (
+                                <Box
+                                  key={uji.id}
+                                  p={3}
+                                  borderWidth="1px"
+                                  borderColor="gray.200"
+                                  borderRadius="md"
+                                >
+                                  <Text
+                                    fontSize="sm"
+                                    fontWeight="semibold"
+                                    mb={3}
+                                  >
+                                    Uji #{index + 1}
+                                    {uji.createdAt
+                                      ? ` · ${formatTanggal(uji.createdAt)}`
+                                      : ""}
+                                  </Text>
+                                  <SimpleGrid
+                                    columns={{ base: 1, sm: 2, md: 3 }}
+                                    spacing={3}
+                                  >
+                                    {[
+                                      {
+                                        label: "Hasil Atas",
+                                        value: uji.hasilAtas,
+                                        foto: uji.fotoAtas,
+                                      },
+                                      {
+                                        label: "Hasil Tengah",
+                                        value: uji.hasilTengah,
+                                        foto: uji.fotoTengah,
+                                      },
+                                      {
+                                        label: "Hasil Bawah",
+                                        value: uji.hasilBawah,
+                                        foto: uji.fotoBawah,
+                                      },
+                                    ].map(
+                                      ({ label, value, foto, fotoLabel }) => (
+                                        <Box
+                                          key={label}
+                                          p={3}
+                                          border="1px solid"
+                                          borderColor="gray.200"
+                                          borderRadius="md"
+                                        >
+                                          <MobileField label={label}>
+                                            {value != null && value !== ""
+                                              ? formatVolumeNumber(
+                                                  Number(value),
+                                                )
+                                              : "-"}
+                                          </MobileField>
+                                          <Box mt={3}>
+                                            <Text
+                                              fontSize="xs"
+                                              color="gray.500"
+                                              fontWeight="semibold"
+                                              mb={1}
+                                            >
+                                              {fotoLabel}
+                                            </Text>
+                                            {foto ? (
+                                              <Image
+                                                src={getImageUrl(foto)}
+                                                alt={fotoLabel}
+                                                w="100%"
+                                                maxH="180px"
+                                                objectFit="cover"
+                                                borderRadius="md"
+                                                border="1px solid"
+                                                borderColor="gray.200"
+                                              />
+                                            ) : (
+                                              <Text
+                                                fontSize="sm"
+                                                color="gray.500"
+                                              >
+                                                Foto tidak diunggah
+                                              </Text>
+                                            )}
+                                          </Box>
+                                        </Box>
+                                      ),
+                                    )}
+                                    {[
+                                      ["SG", uji.sg],
+                                      ["API", uji.api],
+                                    ].map(([label, value]) => (
+                                      <Box
+                                        key={label}
+                                        p={3}
+                                        border="1px solid"
+                                        borderColor="gray.200"
+                                        borderRadius="md"
+                                      >
+                                        <MobileField label={label}>
+                                          {value != null && value !== ""
+                                            ? formatVolumeNumber(Number(value))
+                                            : "-"}
+                                        </MobileField>
+                                      </Box>
+                                    ))}
+                                  </SimpleGrid>
+                                </Box>
+                              ))}
+                          </Stack>
+                        </Box>
+                      )}
                     </SimpleGrid>
                   </Box>
                 ))}
@@ -3893,53 +4365,6 @@ const SuratJalan = () => {
               Batalkan
             </Button>
           </ModalFooter>
-        </ModalContent>
-      </Modal>
-
-      <Modal
-        isOpen={isPreviewFotoOpen}
-        onClose={onPreviewFotoClose}
-        size="xl"
-        isCentered
-      >
-        <ModalOverlay />
-        <ModalContent
-          mx={{ base: 0, md: 4 }}
-          my={{ base: 0, md: "auto" }}
-          borderRadius={{ base: 0, md: "md" }}
-          w={{ base: "100%", md: "100%" }}
-          maxW={{ base: "100vw", md: "xl" }}
-          h={{ base: "100dvh", md: "auto" }}
-          maxH={{ base: "100dvh", md: "90vh" }}
-          overflow="hidden"
-          display="flex"
-          flexDirection="column"
-          containerProps={{
-            p: 0,
-            alignItems: { base: "stretch", md: "center" },
-          }}
-        >
-          <ModalHeader {...fullModalHeaderProps}>
-            {previewFotoTitle}
-          </ModalHeader>
-          <ModalCloseButton />
-          <ModalBody
-            {...fullModalBodyProps}
-            pb={{ base: "max(24px, env(safe-area-inset-bottom))", md: 6 }}
-            display="flex"
-            alignItems="center"
-          >
-            {previewFoto ? (
-              <Image
-                src={previewFoto}
-                alt={previewFotoTitle}
-                w="100%"
-                borderRadius="md"
-                objectFit="contain"
-                maxH={{ base: "calc(100dvh - 140px)", md: "70vh" }}
-              />
-            ) : null}
-          </ModalBody>
         </ModalContent>
       </Modal>
     </LayoutKPBPN>

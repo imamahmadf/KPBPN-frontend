@@ -301,6 +301,32 @@ const menuData = [
     ],
   },
   {
+    title: "HRD",
+    icon: HiOutlineUsers,
+    group: "SDM",
+    pathPrefix: "/hrd",
+    allowedRoles: [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    items: [
+      {
+        label: "Kerjakan Tes",
+        path: "/hrd/sesi-tes",
+      },
+      {
+        label: "Hasil Tes",
+        path: "/hrd/hasil-tes",
+      },
+      {
+        label: "Kelola Tes",
+        path: "/hrd/admin/tes",
+        allowedRoles: [
+          ROLE_KPBPN.SUPER_ADMIN,
+          ROLE_KPBPN.ADMIN,
+          ROLE_KPBPN.HR,
+        ],
+      },
+    ],
+  },
+  {
     title: "Laporan",
     icon: BsFileEarmarkText,
     group: "Laporan",

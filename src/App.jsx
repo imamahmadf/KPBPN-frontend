@@ -38,6 +38,10 @@ import PetaSumur from "./pages/Admin/PetaSumur.jsx";
 import StasiunPengumpulMinyak from "./pages/Admin/StasiunPengumpulMinyak.jsx";
 import AsalMinyak from "./pages/Admin/AsalMinyak.jsx";
 import AdminICP from "./pages/Admin/AdminICP.jsx";
+import AdminTes from "./pages/HRD/ADMIN/AdminTes.jsx";
+import SesiTes from "./pages/HRD/sesiTes.jsx";
+import HasilTes from "./pages/HRD/ADMIN/HasilTes.jsx";
+import DetailHasilTes from "./pages/HRD/ADMIN/DetailHasilTes.jsx";
 import Rekapitulasi from "./pages/Keuangan/Rekapitulasi.jsx";
 import AdminData from "./pages/Admin/AdminData.jsx";
 import AdminNomorUrut from "./pages/Admin/AdminNomorUrut.jsx";
@@ -262,6 +266,19 @@ function App() {
             path="/keuangan/icp"
             exact
             roleRoute={[1, 4]}
+          />
+          <ProtectedRoute
+            component={AdminTes}
+            path="/hrd/admin/tes"
+            exact
+            roleRoute={[1, 2, 8]}
+          />
+          <ProtectedRoute component={SesiTes} path="/hrd/sesi-tes" exact />
+          <ProtectedRoute component={HasilTes} path="/hrd/hasil-tes" exact />
+          <ProtectedRoute
+            component={DetailHasilTes}
+            path="/hrd/hasil-tes/:percobaanId"
+            exact
           />
           <ProtectedRoute
             component={Rekapitulasi}
