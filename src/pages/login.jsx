@@ -166,7 +166,8 @@ const Login = () => {
     if (
       Array.isArray(currentRoles) &&
       currentRoles.some(
-        (roleObj) => (roleObj.roleKPBPNId ?? roleObj.roleId ?? roleObj.id) === 5,
+        (roleObj) =>
+          (roleObj.roleKPBPNId ?? roleObj.roleId ?? roleObj.id) === 5,
       ) &&
       !currentRoles.some(
         (roleObj) =>
@@ -178,7 +179,8 @@ const Login = () => {
     } else if (
       Array.isArray(currentRoles) &&
       currentRoles.some(
-        (roleObj) => (roleObj.roleKPBPNId ?? roleObj.roleId ?? roleObj.id) === 4,
+        (roleObj) =>
+          (roleObj.roleKPBPNId ?? roleObj.roleId ?? roleObj.id) === 4,
       ) &&
       !currentRoles.some(
         (roleObj) =>
@@ -263,7 +265,7 @@ const Login = () => {
             letterSpacing="wider"
             textTransform="uppercase"
           >
-            Sistem Informasi Koperasi
+            Sistem Informasi Koperasi xxxxxxxxxxxxxxxxxxxx
           </Badge>
           <Heading
             color="white"
