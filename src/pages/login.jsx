@@ -265,7 +265,7 @@ const Login = () => {
             letterSpacing="wider"
             textTransform="uppercase"
           >
-            Sistem Informasi Koperasi xxxxxxxxxxxxxxxxxxxx
+            Sistem Informasi Koperasi
           </Badge>
           <Heading
             color="white"

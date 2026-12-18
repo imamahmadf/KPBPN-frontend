@@ -222,6 +222,8 @@ const getUkuranForTanki = (ba, tangkiId) => {
   return {
     ukuranCairan: match?.ukuranCairan ?? ba?.ukuranCairan,
     ukuranAir: match?.ukuranAir ?? ba?.ukuranAir,
+    ukuranCairanAkhir: match?.ukuranCairanAkhir,
+    ukuranAirAkhir: match?.ukuranAirAkhir,
   };
 };
 
@@ -262,6 +264,66 @@ const getTotalVolumeBABongkar = (ba, pengisianList) => {
   return {
     jumlahTanki: tankMap.size,
     barrel: volumes.length ? sumRounded(volumes) : null,
+  };
+};
+
+const getVolumeBongkarKeBAK3S = (ba, pengisianList) => {
+  const tankMap = new Map();
+  const upsert = (tangkiId, tanki, ukuran) => {
+    if (!tangkiId) return;
+    const existing = tankMap.get(tangkiId) || {};
+    tankMap.set(tangkiId, {
+      factorTank: existing.factorTank ?? tanki?.factorTank,
+      ukuranCairan: existing.ukuranCairan ?? ukuran.ukuranCairan,
+      ukuranAir: existing.ukuranAir ?? ukuran.ukuranAir,
+      ukuranCairanAkhir:
+        existing.ukuranCairanAkhir ?? ukuran.ukuranCairanAkhir,
+      ukuranAirAkhir: existing.ukuranAirAkhir ?? ukuran.ukuranAirAkhir,
+    });
+  };
+
+  (ba?.BABongkarTankis || []).forEach((detail) => {
+    upsert(detail.tangkiId ?? detail.tanki?.id, detail.tanki, {
+      ukuranCairan: detail.ukuranCairan ?? ba?.ukuranCairan,
+      ukuranAir: detail.ukuranAir ?? ba?.ukuranAir,
+      ukuranCairanAkhir: detail.ukuranCairanAkhir,
+      ukuranAirAkhir: detail.ukuranAirAkhir,
+    });
+  });
+
+  (pengisianList || []).forEach((item) => {
+    const tangkiId = item.tangkiId ?? item.tanki?.id;
+    upsert(tangkiId, item.tanki, getUkuranForTanki(ba, tangkiId));
+  });
+
+  const volumes = [...tankMap.values()].map((tank) => {
+    const ukuranAwal = parseUkuranBA(tank.ukuranCairan, tank.ukuranAir).uMin;
+    const ukuranAkhir = parseUkuranBA(
+      tank.ukuranCairanAkhir,
+      tank.ukuranAirAkhir,
+    ).uMin;
+    const factor = Number(tank.factorTank);
+
+    if (
+      ukuranAwal === null ||
+      ukuranAkhir === null ||
+      !Number.isFinite(ukuranAwal) ||
+      !Number.isFinite(ukuranAkhir) ||
+      !Number.isFinite(factor) ||
+      factor <= 0
+    ) {
+      return null;
+    }
+
+    return roundVolumeNumber((ukuranAwal - ukuranAkhir) * factor, 3);
+  });
+
+  return {
+    jumlahTanki: tankMap.size,
+    barrel:
+      volumes.length && volumes.every((volume) => volume !== null)
+        ? sumRounded(volumes)
+        : null,
   };
 };
 
@@ -1170,6 +1232,10 @@ function DetailBAK3S({ match }) {
       satuan: "barrel",
       barrel: baBongkarBarrel,
     };
+    const baBongkarKeBAK3S = getVolumeBongkarKeBAK3S(
+      ba,
+      pengisianList,
+    );
     const bak3s = {
       volume: data?.produksi ?? null,
       satuan: "barrel",
@@ -1235,13 +1301,13 @@ function DetailBAK3S({ match }) {
       {
         key: "ba-bak3s",
         tahap: "BA Bongkar ke BAK3S",
-        keterangan: "Selisih produksi BAK3S terhadap total volume BA Bongkar",
+        keterangan: `${baBongkarKeBAK3S.jumlahTanki} tanki, ((cairan awal − air awal) − (cairan akhir − air akhir)) × factor tank per tanki`,
         volume: null,
         satuan: "barrel",
         highlight: true,
-        selisih: selisihBarrel(bak3s.barrel, baBongkar.barrel),
-        persen: persenPerubahan(bak3s.barrel, baBongkar.barrel),
-        selisihCaption: "terhadap BA Bongkar",
+        selisih: selisihBarrel(bak3s.barrel, baBongkarKeBAK3S.barrel),
+        persen: persenPerubahan(bak3s.barrel, baBongkarKeBAK3S.barrel),
+        selisihCaption: "terhadap volume bongkar",
       },
       {
         key: "sj-bak3s",
@@ -1951,8 +2017,10 @@ function DetailBAK3S({ match }) {
                   penerimaan membandingkan volume surat jalan dengan gross
                   pengukuran. Baris BAK3S membandingkan produksi terhadap nett.
                   Baris BA Bongkar memakai (ukuran cairan − ukuran air) × factor
-                  tank per tangki. Dua baris terakhir membandingkan BAK3S
-                  langsung dengan BA Bongkar dan dengan surat jalan.
+                  tank per tangki. Baris BA Bongkar ke BAK3S memakai selisih
+                  volume netto awal dan akhir per tangki, dikalikan factor tank,
+                  lalu membandingkannya dengan produksi BAK3S. Baris terakhir
+                  membandingkan BAK3S dengan surat jalan.
                 </Text>
                 <Box overflowX="auto" maxW="100%">
                   <Table size="sm" variant="simple" minW="640px" bg="white">

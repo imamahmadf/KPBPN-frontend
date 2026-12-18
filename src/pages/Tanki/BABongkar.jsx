@@ -142,6 +142,28 @@ const calcVolumeBarrel = (ukuranCairan, ukuranAir, factorTank) => {
   return Math.round((uMin * factor + Number.EPSILON) * 1000) / 1000;
 };
 
+const calcVolumeAkhirBarrel = (ukuranCairanAkhir, factorTank) => {
+  if (
+    ukuranCairanAkhir === null ||
+    ukuranCairanAkhir === undefined ||
+    ukuranCairanAkhir === ""
+  ) {
+    return null;
+  }
+
+  const cairanAkhir = Number(ukuranCairanAkhir);
+  const factor = Number(factorTank);
+  if (
+    !Number.isFinite(cairanAkhir) ||
+    cairanAkhir < 0 ||
+    !Number.isFinite(factor) ||
+    factor < 0
+  ) {
+    return null;
+  }
+  return Math.round((cairanAkhir * factor + Number.EPSILON) * 1000) / 1000;
+};
+
 const formatVolumeBarrelLabel = (volume) => {
   if (volume === null || volume === undefined) return "-";
   return `${formatVolumeNumber(volume)} barrel`;
@@ -155,6 +177,8 @@ const getUkuranForTanki = (ba, tangkiId) => {
   return {
     ukuranCairan: match?.ukuranCairan ?? ba.ukuranCairan,
     ukuranAir: match?.ukuranAir ?? ba.ukuranAir,
+    ukuranCairanAkhir: match?.ukuranCairanAkhir,
+    ukuranAirAkhir: match?.ukuranAirAkhir,
   };
 };
 
@@ -175,6 +199,12 @@ const getTankiUkuranRows = (ba) => {
       factorTank,
       ukuranCairan: ukuran.ukuranCairan,
       ukuranAir: ukuran.ukuranAir,
+      ukuranCairanAkhir: ukuran.ukuranCairanAkhir,
+      ukuranAirAkhir: ukuran.ukuranAirAkhir,
+      volumeAkhir: calcVolumeAkhirBarrel(
+        ukuran.ukuranCairanAkhir,
+        factorTank,
+      ),
       volume: calcVolumeBarrel(
         ukuran.ukuranCairan,
         ukuran.ukuranAir,
@@ -198,6 +228,9 @@ const getTankiUkuranRows = (ba) => {
         factorTank: null,
         ukuranCairan: ba?.ukuranCairan,
         ukuranAir: ba?.ukuranAir,
+        ukuranCairanAkhir: null,
+        ukuranAirAkhir: null,
+        volumeAkhir: null,
         volume: calcVolumeBarrel(ba?.ukuranCairan, ba?.ukuranAir, null),
       },
     ];
@@ -221,6 +254,18 @@ const getVolumeLabelsForBA = (ba) => {
   if (rows.length === 1) return formatVolumeBarrelLabel(rows[0].volume);
   return rows
     .map((row) => `${row.kode || "Tanki"}: ${formatVolumeBarrelLabel(row.volume)}`)
+    .join(" | ");
+};
+
+const getVolumeAkhirLabelsForBA = (ba) => {
+  const rows = getTankiUkuranRows(ba);
+  if (!rows.length) return "-";
+  if (rows.length === 1) return formatVolumeBarrelLabel(rows[0].volumeAkhir);
+  return rows
+    .map(
+      (row) =>
+        `${row.kode || "Tanki"}: ${formatVolumeBarrelLabel(row.volumeAkhir)}`,
+    )
     .join(" | ");
 };
 
@@ -290,8 +335,11 @@ const TankiUkuranMiniTable = ({ rows }) => {
             <Th>Tanki</Th>
             <Th isNumeric>Cairan (cm)</Th>
             <Th isNumeric>Air (cm)</Th>
+            <Th isNumeric>Cairan akhir (cm)</Th>
+            <Th isNumeric>Air akhir (cm)</Th>
             <Th isNumeric>Factor</Th>
             <Th isNumeric>Volume</Th>
+            <Th isNumeric>Volume akhir</Th>
           </Tr>
         </Thead>
         <Tbody>
@@ -311,10 +359,19 @@ const TankiUkuranMiniTable = ({ rows }) => {
                   : formatAngka(row.ukuranAir)}
               </Td>
               <Td isNumeric whiteSpace="nowrap">
+                {formatAngka(row.ukuranCairanAkhir)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {formatAngka(row.ukuranAirAkhir)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
                 {formatFactorTank(row.factorTank)}
               </Td>
               <Td isNumeric whiteSpace="nowrap">
                 {formatVolumeBarrelLabel(row.volume)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {formatVolumeBarrelLabel(row.volumeAkhir)}
               </Td>
             </Tr>
           ))}
@@ -538,6 +595,11 @@ const BABongkar = () => {
   const [isSubmittingUjiLab, setIsSubmittingUjiLab] = useState(false);
   const [isSubmittingBA, setIsSubmittingBA] = useState(false);
   const [editingBA, setEditingBA] = useState(null);
+  const [ukuranAkhirTarget, setUkuranAkhirTarget] = useState(null);
+  const [ukuranAkhirByTangki, setUkuranAkhirByTangki] = useState({});
+  const [showUkuranAkhirError, setShowUkuranAkhirError] = useState(false);
+  const [isSubmittingUkuranAkhir, setIsSubmittingUkuranAkhir] =
+    useState(false);
 
   const {
     isOpen: isBak3sOpen,
@@ -558,6 +620,11 @@ const BABongkar = () => {
     isOpen: isUjiLabOpen,
     onOpen: onUjiLabOpen,
     onClose: onUjiLabClose,
+  } = useDisclosure();
+  const {
+    isOpen: isUkuranAkhirOpen,
+    onOpen: onUkuranAkhirOpen,
+    onClose: onUkuranAkhirClose,
   } = useDisclosure();
 
   const buildFilterParams = (extra = {}) => ({
@@ -686,6 +753,7 @@ const BABongkar = () => {
         "Ukuran Air (cm)",
         "Factor Tank",
         "Volume (barrel)",
+        "Volume Akhir (barrel)",
         "Tanggal Pengisian",
         "Tangki",
         "Gross",
@@ -719,6 +787,7 @@ const BABongkar = () => {
             formatUkuranColumn(ba, "ukuranAir"),
             getUniqueFactorTankLabels(ba),
             getVolumeLabelsForBA(ba),
+            getVolumeAkhirLabelsForBA(ba),
             "-",
             "-",
             "-",
@@ -749,6 +818,10 @@ const BABongkar = () => {
             ukuran.ukuranAir,
             item.tanki?.factorTank,
           );
+          const volumeAkhirBarrel = calcVolumeAkhirBarrel(
+            ukuran.ukuranCairanAkhir,
+            item.tanki?.factorTank,
+          );
 
           const dataRow = worksheet.addRow([
             pengisianIndex === 0 ? rowNumber : "",
@@ -759,6 +832,7 @@ const BABongkar = () => {
             ukuran.ukuranAir ?? "-",
             formatFactorTank(item.tanki?.factorTank),
             formatVolumeBarrelLabel(volumeBarrel),
+            formatVolumeBarrelLabel(volumeAkhirBarrel),
             formatDate(item.tanggal || item.createdAt),
             item.tanki?.kode || "-",
             formatVolumeLabel(item.gross, item.satuanVolume?.satuan),
@@ -1134,6 +1208,123 @@ const BABongkar = () => {
     await fetchEligiblePengisianForBA(ba);
   };
 
+  const handleOpenUkuranAkhir = (ba) => {
+    const details = ba.BABongkarTankis || [];
+    if (!details.length) {
+      toast({
+        title: "Data tanki tidak ditemukan",
+        description: "BA Bongkar ini belum memiliki detail ukuran per tanki",
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    const next = {};
+    for (const detail of details) {
+      if (!detail.tangkiId) continue;
+      next[detail.tangkiId] = {
+        ukuranCairanAkhir:
+          detail.ukuranCairanAkhir === null ||
+          detail.ukuranCairanAkhir === undefined
+            ? ""
+            : String(detail.ukuranCairanAkhir),
+        ukuranAirAkhir:
+          detail.ukuranAirAkhir === null ||
+          detail.ukuranAirAkhir === undefined
+            ? ""
+            : String(detail.ukuranAirAkhir),
+      };
+    }
+
+    setUkuranAkhirTarget(ba);
+    setUkuranAkhirByTangki(next);
+    setShowUkuranAkhirError(false);
+    onUkuranAkhirOpen();
+  };
+
+  const handleUkuranAkhirChange = (tangkiId, field, value) => {
+    setUkuranAkhirByTangki((prev) => ({
+      ...prev,
+      [tangkiId]: {
+        ...prev[tangkiId],
+        [field]: value,
+      },
+    }));
+  };
+
+  const handleCloseUkuranAkhir = () => {
+    onUkuranAkhirClose();
+    setUkuranAkhirTarget(null);
+    setUkuranAkhirByTangki({});
+    setShowUkuranAkhirError(false);
+  };
+
+  const handleSubmitUkuranAkhir = async () => {
+    const details = ukuranAkhirTarget?.BABongkarTankis || [];
+    const belumLengkap = details.some((detail) => {
+      const ukuran = ukuranAkhirByTangki[detail.tangkiId] || {};
+      return (
+        !isUkuranValueFilled(ukuran.ukuranCairanAkhir) ||
+        Number(ukuran.ukuranCairanAkhir) < 0 ||
+        !isUkuranValueFilled(ukuran.ukuranAirAkhir) ||
+        Number(ukuran.ukuranAirAkhir) < 0
+      );
+    });
+
+    if (belumLengkap) {
+      setShowUkuranAkhirError(true);
+      toast({
+        title: "Ukuran akhir wajib diisi",
+        description:
+          "Isi ukuran cairan akhir dan ukuran air akhir untuk setiap tanki",
+        status: "warning",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    setIsSubmittingUkuranAkhir(true);
+    try {
+      await axios.post(
+        `${API_BASE}/tanki/edit/ba-bongkar/${ukuranAkhirTarget.id}/ukuran-akhir`,
+        {
+          tanki: details.map((detail) => ({
+            tangkiId: detail.tangkiId,
+            ukuranCairanAkhir: Number(
+              ukuranAkhirByTangki[detail.tangkiId].ukuranCairanAkhir,
+            ),
+            ukuranAirAkhir: Number(
+              ukuranAkhirByTangki[detail.tangkiId].ukuranAirAkhir,
+            ),
+          })),
+        },
+      );
+
+      toast({
+        title: "Berhasil",
+        description: "Ukuran akhir BA Bongkar berhasil disimpan",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+      handleCloseUkuranAkhir();
+      await fetchDataBA();
+    } catch (err) {
+      toast({
+        title: "Gagal menyimpan ukuran akhir",
+        description: err.response?.data?.message || err.message,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+      });
+    } finally {
+      setIsSubmittingUkuranAkhir(false);
+    }
+  };
+
   const handleOpenModalBA = async () => {
     resetModalBA();
     onCreateBAOpen();
@@ -1487,7 +1678,7 @@ const BABongkar = () => {
     fetchDataBA();
   }, [page, tanggalAwal, tanggalAkhir, tangkiFilterId, baIdFilter]);
 
-  const colSpan = 13;
+  const colSpan = 16;
 
   const renderBaAksiButtons = (ba, isMobile = false) => (
     <Menu isLazy placement="bottom-end" strategy="fixed">
@@ -1505,6 +1696,12 @@ const BABongkar = () => {
       <MenuList minW="180px" zIndex={20}>
         <MenuItem icon={<BsPencil />} onClick={() => handleOpenEditBA(ba)}>
           Edit BA
+        </MenuItem>
+        <MenuItem
+          icon={<BsPencil />}
+          onClick={() => handleOpenUkuranAkhir(ba)}
+        >
+          Input Ukuran Akhir
         </MenuItem>
         <MenuItem
           icon={<BsDownload />}
@@ -1916,7 +2113,7 @@ const BABongkar = () => {
                   <Spinner size="lg" color="kpbpn" />
                 </Center>
               ) : (
-                <Table size="sm" minW="1400px">
+                <Table size="sm" minW="1750px">
                   <Thead bg="gray.50">
                     <Tr>
                       <Th w="40px" />
@@ -1926,8 +2123,11 @@ const BABongkar = () => {
                       <Th>Tanki</Th>
                       <Th isNumeric>Ukuran Cairan (cm)</Th>
                       <Th isNumeric>Ukuran Air (cm)</Th>
+                      <Th isNumeric>Ukuran Cairan Akhir (cm)</Th>
+                      <Th isNumeric>Ukuran Air Akhir (cm)</Th>
                       <Th isNumeric>Factor Tank</Th>
                       <Th isNumeric>Volume (barrel)</Th>
+                      <Th isNumeric>Volume Akhir (barrel)</Th>
                       <Th>Jumlah Pengisian</Th>
                       <Th>Dibuat oleh</Th>
                       <Th>BAK3S</Th>
@@ -2027,6 +2227,34 @@ const BABongkar = () => {
                                   rows={tankiRows}
                                   isNumeric
                                   getValue={(row) =>
+                                    formatAngka(row.ukuranCairanAkhir)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatAngka(row.ukuranAirAkhir)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
                                     formatFactorTank(row.factorTank)
                                   }
                                 />
@@ -2042,6 +2270,20 @@ const BABongkar = () => {
                                   isNumeric
                                   getValue={(row) =>
                                     formatVolumeBarrelLabel(row.volume)
+                                  }
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatVolumeBarrelLabel(row.volumeAkhir)
                                   }
                                 />
                               </Td>
@@ -2674,6 +2916,121 @@ const BABongkar = () => {
               isDisabled={isLoadingModal || !tangkiGroups.length}
             >
               Simpan
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal
+        isOpen={isUkuranAkhirOpen}
+        onClose={handleCloseUkuranAkhir}
+        size={{ base: "full", md: "2xl" }}
+        scrollBehavior="inside"
+      >
+        <ModalOverlay />
+        <ModalContent mx={{ base: 0, md: 4 }}>
+          <ModalHeader>
+            Input Ukuran Akhir BA #{ukuranAkhirTarget?.id}
+          </ModalHeader>
+          <ModalCloseButton />
+          <ModalBody>
+            <VStack spacing={4} align="stretch">
+              <Text fontSize="sm" color="gray.600">
+                Isi ukuran cairan dan ukuran air setelah proses bongkar untuk
+                setiap tanki. Ukuran awal BA tidak akan berubah.
+              </Text>
+              {(ukuranAkhirTarget?.BABongkarTankis || []).map((detail) => {
+                const ukuran = ukuranAkhirByTangki[detail.tangkiId] || {};
+                const cairanAkhir = Number(ukuran.ukuranCairanAkhir);
+                const airAkhir = Number(ukuran.ukuranAirAkhir);
+                const cairanInvalid =
+                  !isUkuranValueFilled(ukuran.ukuranCairanAkhir) ||
+                  !Number.isFinite(cairanAkhir) ||
+                  cairanAkhir < 0;
+                const airInvalid =
+                  !isUkuranValueFilled(ukuran.ukuranAirAkhir) ||
+                  !Number.isFinite(airAkhir) ||
+                  airAkhir < 0;
+
+                return (
+                  <Box
+                    key={detail.id}
+                    p={3}
+                    borderWidth="1px"
+                    borderRadius="md"
+                  >
+                    <Text fontWeight="semibold" mb={2}>
+                      Tanki {detail.tanki?.kode || `#${detail.tangkiId}`}
+                    </Text>
+                    <Text fontSize="xs" color="gray.600" mb={3}>
+                      Ukuran awal: cairan {formatAngka(detail.ukuranCairan)} cm
+                      {" · "}air {formatAngka(detail.ukuranAir)} cm
+                    </Text>
+                    <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
+                      <FormControl
+                        isRequired
+                        isInvalid={showUkuranAkhirError && cairanInvalid}
+                      >
+                        <FormLabel>Ukuran Cairan Akhir (cm)</FormLabel>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.001"
+                          value={ukuran.ukuranCairanAkhir ?? ""}
+                          onChange={(e) =>
+                            handleUkuranAkhirChange(
+                              detail.tangkiId,
+                              "ukuranCairanAkhir",
+                              e.target.value,
+                            )
+                          }
+                        />
+                        <FormErrorMessage>
+                          Masukkan angka nol atau lebih
+                        </FormErrorMessage>
+                      </FormControl>
+                      <FormControl
+                        isRequired
+                        isInvalid={showUkuranAkhirError && airInvalid}
+                      >
+                        <FormLabel>Ukuran Air Akhir (cm)</FormLabel>
+                        <Input
+                          type="number"
+                          min={0}
+                          step="0.001"
+                          value={ukuran.ukuranAirAkhir ?? ""}
+                          onChange={(e) =>
+                            handleUkuranAkhirChange(
+                              detail.tangkiId,
+                              "ukuranAirAkhir",
+                              e.target.value,
+                            )
+                          }
+                        />
+                        <FormErrorMessage>
+                          Masukkan angka nol atau lebih
+                        </FormErrorMessage>
+                      </FormControl>
+                    </SimpleGrid>
+                  </Box>
+                );
+              })}
+            </VStack>
+          </ModalBody>
+          <ModalFooter gap={2}>
+            <Button
+              variant="outline"
+              onClick={handleCloseUkuranAkhir}
+              isDisabled={isSubmittingUkuranAkhir}
+            >
+              Batal
+            </Button>
+            <Button
+              colorScheme="orange"
+              onClick={handleSubmitUkuranAkhir}
+              isLoading={isSubmittingUkuranAkhir}
+            >
+              Simpan Ukuran Akhir
             </Button>
           </ModalFooter>
         </ModalContent>
