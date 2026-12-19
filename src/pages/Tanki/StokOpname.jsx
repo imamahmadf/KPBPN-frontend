@@ -1280,6 +1280,9 @@ const StokOpname = () => {
                 <Text fontSize="sm">
                   Ukuran air: {formatAngka(item.ukuranAir)}
                 </Text>
+                <Text fontSize="sm">
+                  Ukuran cairan akhir: {formatAngka(item.ukuranCairanAkhir)}
+                </Text>
                 <Text fontSize="sm">Volume: {formatBarrel(item.volume)}</Text>
                 <Text fontSize="sm">BSNW: {formatBsnw(item.BSNW)}</Text>
                 {item.api != null && (
