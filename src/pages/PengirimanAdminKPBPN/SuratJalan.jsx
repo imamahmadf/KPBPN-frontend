@@ -44,6 +44,12 @@ import {
   MenuList,
   MenuItem,
   MenuDivider,
+  AlertDialog,
+  AlertDialogBody,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogContent,
+  AlertDialogOverlay,
 } from "@chakra-ui/react";
 import { Select as Select2, AsyncSelect } from "chakra-react-select";
 import { Link as RouterLink } from "react-router-dom";
@@ -98,6 +104,167 @@ const readBlobError = async (error, fallback) => {
 
 const getImageUrl = (path) => (path ? `${API_BASE}${path}` : null);
 
+const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
+  const ujis = Array.isArray(ujiList) ? ujiList : [ujiList];
+  const getPhotoFields = (uji) => [
+    { label: "Hasil Atas", value: uji.hasilAtas, field: "fotoAtas" },
+    { label: "Hasil Tengah", value: uji.hasilTengah, field: "fotoTengah" },
+    { label: "Hasil Bawah", value: uji.hasilBawah, field: "fotoBawah" },
+  ];
+  const photosByUji = await Promise.all(
+    ujis.map((uji) =>
+      Promise.all(
+        getPhotoFields(uji).map(({ field, label }) => {
+          const src = uji[`${field}Preview`] || getImageUrl(uji[field]);
+          if (!src) return Promise.resolve(null);
+          return new Promise((resolve, reject) => {
+            const image = new window.Image();
+            image.onload = () => resolve(image);
+            image.onerror = () =>
+              reject(new Error(`Foto ${label} gagal dimuat`));
+            image.crossOrigin = "anonymous";
+            image.src = src;
+          });
+        }),
+      ),
+    ),
+  );
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1600;
+  canvas.height = Math.max(1080, 1080 + (ujis.length - 1) * 690);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Gagal menyiapkan gambar JPG");
+
+  context.fillStyle = "#f3f6fa";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#17365d";
+  context.fillRect(0, 0, canvas.width, 160);
+  context.fillStyle = "#ffffff";
+  context.font = "bold 40px Arial";
+  context.fillText("KONFIRMASI KUALITAS", 64, 100);
+
+  const suratJalanFields = [
+    ["Nomor Surat Jalan", suratJalan?.nomor],
+    ["Nomor Plat", suratJalan?.transportir?.plat],
+    ["Nama Supir", suratJalan?.supir?.nama],
+  ];
+  const infoGap = 16;
+  const infoWidth = (canvas.width - 128 - infoGap * 2) / 3;
+  suratJalanFields.forEach(([label, value], index) => {
+    const x = 64 + index * (infoWidth + infoGap);
+    context.fillStyle = "#ffffff";
+    context.fillRect(x, 205, infoWidth, 120);
+    context.fillStyle = "#64748b";
+    context.font = "bold 20px Arial";
+    context.fillText(label, x + 20, 248);
+    context.fillStyle = "#17365d";
+    context.font = "bold 30px Arial";
+    context.fillText(value || "-", x + 20, 294, infoWidth - 40);
+  });
+
+  const photoWidth = 480;
+  const photoHeight = 640;
+  ujis.forEach((uji, ujiIndex) => {
+    const photoTop = 385 + ujiIndex * 690;
+    const average = getAverageHasilKualitas(uji);
+    context.fillStyle = "#17365d";
+    context.font = "bold 22px Arial";
+    context.fillText(
+      `UJI #${ujiIndex + 1}${
+        uji.createdAt
+          ? ` · ${new Date(uji.createdAt).toLocaleString("id-ID")}`
+          : ""
+      }`,
+      64,
+      photoTop - 20,
+    );
+    context.textAlign = "right";
+    context.fillText(
+      `Rata-rata: ${
+        average === null ? "-" : formatVolumeNumber(average)
+      }`,
+      canvas.width - 64,
+      photoTop - 20,
+    );
+    context.textAlign = "left";
+    getPhotoFields(uji).forEach(({ label, value }, index) => {
+      const x = 64 + index * 496;
+      context.fillStyle = "#ffffff";
+      context.fillRect(x, photoTop, photoWidth, photoHeight);
+      context.fillStyle = "#17365d";
+      context.font = "bold 28px Arial";
+      context.fillText(label, x + 20, photoTop + 48);
+      context.fillStyle = "#64748b";
+      context.font = "bold 30px Arial";
+      context.fillText(
+        value !== null && value !== undefined && value !== ""
+          ? formatVolumeNumber(parseDecimalInput(value))
+          : "-",
+        x + 20,
+        photoTop + 94,
+      );
+      const image = photosByUji[ujiIndex][index];
+      if (image) {
+        const imageX = x + 20;
+        const imageY = photoTop + 125;
+        const imageWidth = photoWidth - 40;
+        const imageHeight = 490;
+        const scale = Math.max(
+          imageWidth / image.naturalWidth,
+          imageHeight / image.naturalHeight,
+        );
+        const cropWidth = imageWidth / scale;
+        const cropHeight = imageHeight / scale;
+        context.drawImage(
+          image,
+          (image.naturalWidth - cropWidth) / 2,
+          (image.naturalHeight - cropHeight) / 2,
+          cropWidth,
+          cropHeight,
+          imageX,
+          imageY,
+          imageWidth,
+          imageHeight,
+        );
+      } else {
+        context.fillStyle = "#e8edf3";
+        context.fillRect(x + 20, photoTop + 125, photoWidth - 40, 490);
+        context.fillStyle = "#64748b";
+        context.font = "22px Arial";
+        context.textAlign = "center";
+        context.fillText(
+          "Foto tidak diunggah",
+          x + photoWidth / 2,
+          photoTop + 380,
+        );
+        context.textAlign = "left";
+      }
+    });
+  });
+
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (result) =>
+        result
+          ? resolve(result)
+          : reject(new Error("Gagal membuat file JPG")),
+      "image/jpeg",
+      0.92,
+    );
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  const safeName = String(suratJalan?.nomor || "surat-jalan").replace(
+    /[\\/:*?"<>|]+/g,
+    "-",
+  );
+  link.href = url;
+  link.download = `konfirmasi-kualitas-${safeName}.jpg`;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+};
+
 const isVolumeSamaTotalProduksi = (item) => {
   const rows = item?.produksiSumurs || [];
   if (!rows.length) return false;
@@ -140,6 +307,16 @@ const parseDecimalInput = (value) => {
   }
   const num = parseFloat(normalized);
   return Number.isNaN(num) ? null : num;
+};
+
+const getAverageHasilKualitas = (uji) => {
+  const values = [uji.hasilAtas, uji.hasilTengah, uji.hasilBawah].map(
+    parseDecimalInput,
+  );
+  if (values.some((value) => value === null || !Number.isFinite(value))) {
+    return null;
+  }
+  return values.reduce((total, value) => total + value, 0) / values.length;
 };
 
 const toDecimalInput = (value) => {
@@ -343,6 +520,23 @@ const initialValuesUjiLabMobil = {
   fotoBawahPreview: "",
 };
 
+const getInitialValuesUjiLabMobil = (uji) =>
+  uji
+    ? {
+        hasilAtas: toDecimalInput(uji.hasilAtas),
+        hasilTengah: toDecimalInput(uji.hasilTengah),
+        hasilBawah: toDecimalInput(uji.hasilBawah),
+        sg: toDecimalInput(uji.sg),
+        api: toDecimalInput(uji.api),
+        fotoAtas: null,
+        fotoAtasPreview: getImageUrl(uji.fotoAtas) || "",
+        fotoTengah: null,
+        fotoTengahPreview: getImageUrl(uji.fotoTengah) || "",
+        fotoBawah: null,
+        fotoBawahPreview: getImageUrl(uji.fotoBawah) || "",
+      }
+    : { ...initialValuesUjiLabMobil };
+
 const FileUploadField = ({
   label,
   preview,
@@ -363,8 +557,11 @@ const FileUploadField = ({
         display="none"
         required={false}
         onChange={(e) => {
-          const file = e.target.files?.[0] || null;
-          onChange(file);
+          const file = e.target.files?.[0];
+          if (file) {
+            onChange(file);
+            e.target.value = "";
+          }
         }}
       />
       <Image
@@ -641,6 +838,7 @@ const formatMitraLabel = (val) => {
 const statusBadgeColor = (status) => {
   const value = String(status || "").toUpperCase();
   if (value === "TIBA") return "green";
+  if (value === "TREATMENT") return "teal";
   if (value === "VOLUME") return "purple";
   if (value === "BONGKAR") return "orange";
   if (value === "KIRIM") return "blue";
@@ -803,6 +1001,7 @@ const SuratJalan = () => {
   const formikRefKonfirmasi = useRef(null);
   const formikRefEdit = useRef(null);
   const formikRefKualitas = useRef(null);
+  const cancelDeleteUjiLabMobilRef = useRef(null);
   const {
     isOpen: isEditOpen,
     onOpen: onEditOpen,
@@ -817,6 +1016,11 @@ const SuratJalan = () => {
     isOpen: isKualitasOpen,
     onOpen: onKualitasOpen,
     onClose: onKualitasClose,
+  } = useDisclosure();
+  const {
+    isOpen: isDeleteUjiLabMobilOpen,
+    onOpen: onDeleteUjiLabMobilOpen,
+    onClose: onDeleteUjiLabMobilClose,
   } = useDisclosure();
   const {
     isOpen: isDetailKonfirmasiOpen,
@@ -847,6 +1051,10 @@ const SuratJalan = () => {
   const [konfirmasiMode, setKonfirmasiMode] = useState("tiba");
   const [selectedKonfirmasiKualitas, setSelectedKonfirmasiKualitas] =
     useState(null);
+  const [editingUjiLabMobil, setEditingUjiLabMobil] = useState(null);
+  const [deleteUjiLabMobilTarget, setDeleteUjiLabMobilTarget] = useState(null);
+  const [isDeletingUjiLabMobil, setIsDeletingUjiLabMobil] = useState(false);
+  const [isExportingKualitas, setIsExportingKualitas] = useState(false);
 
   const [dataSuratJalan, setDataSuratJalan] = useState([]);
   const [kendaraanOperasional, setKendaraanOperasional] = useState({
@@ -1142,6 +1350,31 @@ const SuratJalan = () => {
     }
   };
 
+  const ubahStatusTreatment = async (id) => {
+    try {
+      await axios.post(`${API_BASE}/pengiriman/treatment/${id}`);
+      toast({
+        title: "Berhasil",
+        description: "Status surat jalan berhasil diubah menjadi TREATMENT",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+      fetchDataSuratJalan();
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Error!",
+        description:
+          err.response?.data?.error ||
+          "Gagal mengubah status surat jalan menjadi TREATMENT",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    }
+  };
+
   const denyPetugasKeamanan = (description) => {
     if (!isPetugasKeamanan) return false;
     toast({
@@ -1418,6 +1651,7 @@ const SuratJalan = () => {
       const kp = await loadKonfirmasiForSuratJalan(item);
       if (!kp) return;
       setSelectedKonfirmasiKualitas(kp);
+      setEditingUjiLabMobil(null);
       onKualitasOpen();
     } catch (err) {
       console.error(err);
@@ -1435,7 +1669,115 @@ const SuratJalan = () => {
   const handleCloseKualitasModal = () => {
     formikRefKualitas.current?.resetForm();
     setSelectedKonfirmasiKualitas(null);
+    setEditingUjiLabMobil(null);
     onKualitasClose();
+  };
+
+  const openEditUjiLabMobil = (konfirmasi, uji) => {
+    if (
+      denyPetugasKeamanan(
+        "Petugas Keamanan tidak dapat mengubah konfirmasi kualitas",
+      )
+    ) {
+      return;
+    }
+    setSelectedKonfirmasiKualitas(konfirmasi);
+    setEditingUjiLabMobil(uji);
+    onKualitasOpen();
+  };
+
+  const openDeleteUjiLabMobil = (konfirmasi, uji) => {
+    if (
+      denyPetugasKeamanan(
+        "Petugas Keamanan tidak dapat menghapus konfirmasi kualitas",
+      )
+    ) {
+      return;
+    }
+    setDeleteUjiLabMobilTarget({ konfirmasi, uji });
+    onDeleteUjiLabMobilOpen();
+  };
+
+  const handleCloseDeleteUjiLabMobil = () => {
+    if (isDeletingUjiLabMobil) return;
+    setDeleteUjiLabMobilTarget(null);
+    onDeleteUjiLabMobilClose();
+  };
+
+  const handleDeleteUjiLabMobil = async () => {
+    const target = deleteUjiLabMobilTarget;
+    if (!target?.uji?.id) return;
+
+    setIsDeletingUjiLabMobil(true);
+    try {
+      await axios.post(
+        `${API_BASE}/pengiriman/delete/konfirmasi-kualitas/${target.uji.id}`,
+      );
+      setDeleteUjiLabMobilTarget(null);
+      onDeleteUjiLabMobilClose();
+      toast({
+        title: "Berhasil",
+        description: "Hasil uji kualitas berhasil dihapus",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+
+      const suratJalanId =
+        target.konfirmasi.suratJalanId || selectedSuratJalanDetail?.id;
+      if (suratJalanId) {
+        try {
+          await refreshDataKonfirmasi(suratJalanId);
+        } catch (refreshErr) {
+          console.error(refreshErr);
+          toast({
+            title: "Data sudah dihapus",
+            description:
+              "Riwayat gagal dimuat ulang. Silakan buka kembali detailnya.",
+            status: "warning",
+            duration: 5000,
+            isClosable: true,
+          });
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Gagal menghapus",
+        description:
+          err.response?.data?.error || "Gagal menghapus hasil uji kualitas",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsDeletingUjiLabMobil(false);
+    }
+  };
+
+  const unduhKonfirmasiKualitas = async (uji, suratJalan) => {
+    setIsExportingKualitas(true);
+    try {
+      await createKonfirmasiKualitasJpg(uji, suratJalan);
+      toast({
+        title: "Berhasil",
+        description: "Konfirmasi kualitas berhasil diunduh sebagai JPG",
+        status: "success",
+        duration: 4000,
+        isClosable: true,
+      });
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Gagal mengunduh",
+        description: err.message || "Gagal membuat gambar konfirmasi kualitas",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsExportingKualitas(false);
+    }
   };
 
   const openKonfirmasiVolumeBongkarFromList = async (item) => {
@@ -1836,6 +2178,7 @@ const SuratJalan = () => {
 
   const submitUjiLabMobil = async (values, { setSubmitting }) => {
     const konfirmasiId = selectedKonfirmasiKualitas?.id;
+    const isEdit = Boolean(editingUjiLabMobil?.id);
     if (!konfirmasiId) {
       setSubmitting(false);
       toast({
@@ -1859,25 +2202,38 @@ const SuratJalan = () => {
       });
 
       await axios.post(
-        `${API_BASE}/pengiriman/post/konfirmasi-kualitas/${konfirmasiId}`,
+        isEdit
+          ? `${API_BASE}/pengiriman/edit/konfirmasi-kualitas/${editingUjiLabMobil.id}`
+          : `${API_BASE}/pengiriman/post/konfirmasi-kualitas/${konfirmasiId}`,
         formData,
       );
 
       toast({
         title: "Berhasil",
-        description: "Konfirmasi kualitas berhasil disimpan",
+        description: isEdit
+          ? "Hasil uji kualitas berhasil diperbarui"
+          : "Konfirmasi kualitas berhasil disimpan",
         status: "success",
         duration: 4000,
         isClosable: true,
       });
+      const suratJalanId = selectedKonfirmasiKualitas.suratJalanId;
       onKualitasClose();
       setSelectedKonfirmasiKualitas(null);
-      const suratJalanId = selectedKonfirmasiKualitas.suratJalanId;
+      setEditingUjiLabMobil(null);
       if (suratJalanId) {
         try {
           await refreshDataKonfirmasi(suratJalanId);
         } catch (refreshErr) {
           console.error(refreshErr);
+          toast({
+            title: "Hasil sudah disimpan",
+            description:
+              "Riwayat gagal dimuat ulang. Silakan buka kembali detailnya.",
+            status: "warning",
+            duration: 5000,
+            isClosable: true,
+          });
         }
       }
     } catch (err) {
@@ -1885,7 +2241,10 @@ const SuratJalan = () => {
       toast({
         title: "Error!",
         description:
-          err.response?.data?.error || "Gagal menyimpan konfirmasi kualitas",
+          err.response?.data?.error ||
+          (isEdit
+            ? "Gagal memperbarui hasil uji kualitas"
+            : "Gagal menyimpan konfirmasi kualitas"),
         status: "error",
         duration: 5000,
         isClosable: true,
@@ -1980,6 +2339,14 @@ const SuratJalan = () => {
     }
 
     if (item.statusSuratJalanId === 3) {
+      actions.push({
+        key: "treatment",
+        label: "Ubah ke Treatment",
+        onClick: () => ubahStatusTreatment(item.id),
+      });
+    }
+
+    if ([3, 7].includes(item.statusSuratJalanId)) {
       actions.push(
         {
           key: "konfirmasi-volume-bongkar",
@@ -3672,7 +4039,9 @@ const SuratJalan = () => {
         <ModalOverlay />
         <ModalContent {...fullModalContentProps}>
           <ModalHeader {...fullModalHeaderProps}>
-            Konfirmasi Kualitas
+            {editingUjiLabMobil
+              ? "Edit Hasil Uji Kualitas"
+              : "Konfirmasi Kualitas"}
           </ModalHeader>
           <ModalCloseButton />
           {selectedKonfirmasiKualitas && (
@@ -3684,15 +4053,15 @@ const SuratJalan = () => {
                   "-"}
               </Text>
               <Text fontSize="xs" color="gray.400" mt={1}>
-                Isi hasil pengujian bagian atas, tengah, bawah, SG, dan API.
-                Foto untuk tiap titik bersifat opsional. Setiap penyimpanan
-                menambahkan hasil uji baru ke riwayat.
+                {editingUjiLabMobil
+                  ? "Perbarui hasil pengujian dan foto tiap titik. Foto bersifat opsional."
+                  : "Isi hasil pengujian bagian atas, tengah, bawah, SG, dan API. Foto untuk tiap titik bersifat opsional. Setiap penyimpanan menambahkan hasil uji baru ke riwayat."}
               </Text>
             </Box>
           )}
           <Formik
             innerRef={formikRefKualitas}
-            initialValues={{ ...initialValuesUjiLabMobil }}
+            initialValues={getInitialValuesUjiLabMobil(editingUjiLabMobil)}
             enableReinitialize
             validationSchema={ujiLabMobilSchema}
             onSubmit={submitUjiLabMobil}
@@ -3820,6 +4189,21 @@ const SuratJalan = () => {
                 <ModalFooter {...fullModalFooterProps}>
                   <Button
                     type="button"
+                    variant="secondary"
+                    isLoading={isExportingKualitas}
+                    onClick={() =>
+                      unduhKonfirmasiKualitas(
+                        values,
+                        selectedSuratJalanDetail ||
+                          selectedKonfirmasiKualitas.suratJalan,
+                      )
+                    }
+                    w={{ base: "full", sm: "auto" }}
+                  >
+                    Unduh JPG
+                  </Button>
+                  <Button
+                    type="button"
                     variant="ghost"
                     mr={{ base: 0, sm: 3 }}
                     onClick={handleCloseKualitasModal}
@@ -3857,7 +4241,9 @@ const SuratJalan = () => {
                       await submitForm();
                     }}
                   >
-                    Simpan Konfirmasi Kualitas
+                    {editingUjiLabMobil
+                      ? "Simpan Perubahan"
+                      : "Simpan Konfirmasi Kualitas"}
                   </Button>
                 </ModalFooter>
               </Box>
@@ -3934,7 +4320,9 @@ const SuratJalan = () => {
                         )}
                       </Flex>
                     )}
-                    {selectedSuratJalanDetail?.statusSuratJalanId === 3 &&
+                    {[3, 7].includes(
+                      selectedSuratJalanDetail?.statusSuratJalanId,
+                    ) &&
                       !isPetugasKeamanan && (
                         <Flex justify="flex-end" mb={3}>
                           <Button
@@ -4102,9 +4490,36 @@ const SuratJalan = () => {
                           border="1px solid"
                           borderColor="gray.200"
                         >
-                          <Text fontWeight="semibold" mb={3}>
-                            Riwayat Hasil Uji Kualitas
-                          </Text>
+                          <Flex
+                            mb={3}
+                            align={{ base: "stretch", sm: "center" }}
+                            justify="space-between"
+                            gap={3}
+                            direction={{ base: "column", sm: "row" }}
+                          >
+                            <Text fontWeight="semibold">
+                              Riwayat Hasil Uji Kualitas
+                            </Text>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              isLoading={isExportingKualitas}
+                              onClick={() =>
+                                unduhKonfirmasiKualitas(
+                                  [...kp.ujiLabMobils].sort(
+                                    (a, b) =>
+                                      new Date(b.createdAt || 0) -
+                                      new Date(a.createdAt || 0),
+                                  ),
+                                  selectedSuratJalanDetail || kp.suratJalan,
+                                )
+                              }
+                              w={{ base: "full", sm: "auto" }}
+                            >
+                              Unduh Semua Riwayat JPG
+                            </Button>
+                          </Flex>
                           <Stack spacing={3}>
                             {[...kp.ujiLabMobils]
                               .sort(
@@ -4120,16 +4535,62 @@ const SuratJalan = () => {
                                   borderColor="gray.200"
                                   borderRadius="md"
                                 >
-                                  <Text
-                                    fontSize="sm"
-                                    fontWeight="semibold"
+                                  <Flex
                                     mb={3}
+                                    justify="space-between"
+                                    align="center"
+                                    gap={3}
+                                    wrap="wrap"
                                   >
-                                    Uji #{index + 1}
-                                    {uji.createdAt
-                                      ? ` · ${formatTanggal(uji.createdAt)}`
-                                      : ""}
-                                  </Text>
+                                    <Text
+                                      fontSize="sm"
+                                      fontWeight="semibold"
+                                    >
+                                      Uji #{index + 1}
+                                      {uji.createdAt
+                                        ? ` · ${formatTanggal(uji.createdAt)}`
+                                        : ""}
+                                    </Text>
+                                    <HStack spacing={2} wrap="wrap">
+                                      <Text
+                                        fontSize="sm"
+                                        fontWeight="semibold"
+                                        color="blue.700"
+                                      >
+                                        Rata-rata:{" "}
+                                        {getAverageHasilKualitas(uji) === null
+                                          ? "-"
+                                          : formatVolumeNumber(
+                                              getAverageHasilKualitas(uji),
+                                            )}
+                                      </Text>
+                                      {!isPetugasKeamanan && (
+                                        <>
+                                          <Button
+                                            type="button"
+                                            size="xs"
+                                            variant="outline"
+                                            onClick={() =>
+                                              openEditUjiLabMobil(kp, uji)
+                                            }
+                                          >
+                                            Edit
+                                          </Button>
+                                          <Button
+                                            type="button"
+                                            size="xs"
+                                            colorScheme="red"
+                                            variant="outline"
+                                            onClick={() =>
+                                              openDeleteUjiLabMobil(kp, uji)
+                                            }
+                                          >
+                                            Hapus
+                                          </Button>
+                                        </>
+                                      )}
+                                    </HStack>
+                                  </Flex>
                                   <SimpleGrid
                                     columns={{ base: 1, sm: 2, md: 3 }}
                                     spacing={3}
@@ -4245,6 +4706,44 @@ const SuratJalan = () => {
           </ModalFooter>
         </ModalContent>
       </Modal>
+
+      <AlertDialog
+        isOpen={isDeleteUjiLabMobilOpen}
+        leastDestructiveRef={cancelDeleteUjiLabMobilRef}
+        onClose={handleCloseDeleteUjiLabMobil}
+        closeOnOverlayClick={!isDeletingUjiLabMobil}
+        closeOnEsc={!isDeletingUjiLabMobil}
+      >
+        <AlertDialogOverlay>
+          <AlertDialogContent>
+            <AlertDialogHeader fontSize="lg" fontWeight="bold">
+              Hapus Hasil Uji Kualitas
+            </AlertDialogHeader>
+            <AlertDialogBody>
+              Hapus hasil uji kualitas #
+              {deleteUjiLabMobilTarget?.uji?.id || "-"} beserta foto-fotonya?
+              Tindakan ini tidak dapat dibatalkan.
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <Button
+                ref={cancelDeleteUjiLabMobilRef}
+                onClick={handleCloseDeleteUjiLabMobil}
+                isDisabled={isDeletingUjiLabMobil}
+              >
+                Batal
+              </Button>
+              <Button
+                colorScheme="red"
+                onClick={handleDeleteUjiLabMobil}
+                isLoading={isDeletingUjiLabMobil}
+                ml={3}
+              >
+                Hapus
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialogOverlay>
+      </AlertDialog>
 
       <Modal
         isOpen={isDeleteOpen}

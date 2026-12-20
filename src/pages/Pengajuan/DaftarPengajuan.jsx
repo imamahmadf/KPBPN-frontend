@@ -180,7 +180,7 @@ function DaftarPengajuan() {
   return (
     <LayoutKPBPN>
       <Box py={{ base: 4, md: 8 }}>
-        <Container maxW="7xl">
+        <Container maxW="3000px">
           <Flex
             justify="space-between"
             align={{ base: "stretch", md: "center" }}
@@ -271,6 +271,7 @@ function DaftarPengajuan() {
                     <Th>Nomor</Th>
                     <Th>Tanggal</Th>
                     <Th>Jenis</Th>
+                    <Th>Keperluan</Th>
                     <Th>Level</Th>
                     <Th>Status</Th>
                     <Th>Pemohon</Th>
@@ -288,18 +289,29 @@ function DaftarPengajuan() {
                       key={item.id}
                       cursor="pointer"
                       _hover={{ bg: "orange.50" }}
-                      onClick={() => history.push(`/pengajuan/detail/${item.id}`)}
+                      onClick={() =>
+                        history.push(`/pengajuan/detail/${item.id}`)
+                      }
                     >
                       <Td fontWeight="semibold">{item.nomor}</Td>
                       <Td>{formatTanggal(item.tanggal)}</Td>
                       <Td textTransform="capitalize">{item.jenis}</Td>
+                      <Td maxW="280px" whiteSpace="normal">
+                        {item.keperluan || "-"}
+                      </Td>
                       <Td>
-                        <Badge colorScheme={item.level === "urgent" ? "red" : "gray"}>
+                        <Badge
+                          colorScheme={item.level === "urgent" ? "red" : "gray"}
+                        >
                           {item.level === "urgent" ? "Urgent" : "Normal"}
                         </Badge>
                       </Td>
                       <Td>
-                        <Badge colorScheme={statusColor(item.statusPengajuanKpbpn?.nama)}>
+                        <Badge
+                          colorScheme={statusColor(
+                            item.statusPengajuanKpbpn?.nama,
+                          )}
+                        >
                           {item.statusPengajuanKpbpn?.nama || "-"}
                         </Badge>
                       </Td>
@@ -345,7 +357,13 @@ function DaftarPengajuan() {
             )}
           </Box>
 
-          <Flex justify="space-between" align="center" mt={4} wrap="wrap" gap={3}>
+          <Flex
+            justify="space-between"
+            align="center"
+            mt={4}
+            wrap="wrap"
+            gap={3}
+          >
             <Text fontSize="sm" color="gray.500">
               {totalRows} pengajuan
             </Text>
