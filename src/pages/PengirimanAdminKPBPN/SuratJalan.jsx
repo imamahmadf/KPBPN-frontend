@@ -316,16 +316,23 @@ const getAverageHasilKualitas = (uji) => {
   return values.reduce((total, value) => total + value, 0) / values.length;
 };
 
-const getLatestAverageHasilKualitas = (suratJalan) => {
-  const latestUji = (suratJalan.konfirmasiPenerimaans || [])
+const getLatestUjiLabMobil = (konfirmasiPenerimaans) =>
+  (konfirmasiPenerimaans || [])
     .flatMap((konfirmasi) => konfirmasi.ujiLabMobils || [])
     .sort(
       (a, b) =>
         new Date(b.createdAt || 0).getTime() -
         new Date(a.createdAt || 0).getTime(),
-    )[0];
+    )[0] || null;
 
+const getLatestAverageHasilKualitas = (suratJalan) => {
+  const latestUji = getLatestUjiLabMobil(suratJalan.konfirmasiPenerimaans);
   return latestUji ? getAverageHasilKualitas(latestUji) : null;
+};
+
+const formatUjiLabMobilValue = (value) => {
+  const parsedValue = parseDecimalInput(value);
+  return parsedValue === null ? "-" : formatVolumeNumber(parsedValue);
 };
 
 const toDecimalInput = (value) => {
@@ -448,7 +455,6 @@ const konfirmasiBongkarSchema = Yup.object({
   api: decimalFieldSchema("API"),
   BSNW: decimalFieldSchema("BSNW"),
   SG: decimalFieldSchema("SG"),
-  fotoLab: optionalFotoSchema("Foto lab tidak valid"),
 });
 
 const konfirmasiVolumeBongkarSchema = konfirmasiBongkarSchema.shape({
@@ -511,8 +517,6 @@ const initialValuesKonfirmasi = {
   SG: "",
   foto: null,
   fotoPreview: "",
-  fotoLab: null,
-  fotoLabPreview: "",
 };
 
 const initialValuesUjiLabMobil = {
@@ -1226,8 +1230,6 @@ const SuratJalan = () => {
         SG: toDecimalInput(editingKonfirmasi.SG),
         foto: null,
         fotoPreview: getImageUrl(editingKonfirmasi.foto) || "",
-        fotoLab: null,
-        fotoLabPreview: getImageUrl(editingKonfirmasi.fotoLab) || "",
       };
     }
 
@@ -2099,9 +2101,6 @@ const SuratJalan = () => {
         }
         if (isBongkar && user?.id) formData.append("userLabId", user.id);
         if (values.foto instanceof File) formData.append("foto", values.foto);
-        if (values.fotoLab instanceof File) {
-          formData.append("fotoLab", values.fotoLab);
-        }
 
         await axios.post(
           `${API_BASE}/pengiriman/edit/konfirmasi/${editingKonfirmasi.id}`,
@@ -2522,6 +2521,8 @@ const SuratJalan = () => {
     sortBy,
     sortOrder,
   ]);
+
+  const latestUjiLabMobil = getLatestUjiLabMobil(dataKonfirmasi);
 
   return (
     <LayoutKPBPN>
@@ -3486,6 +3487,75 @@ const SuratJalan = () => {
                 {...fullModalFormProps}
               >
                 <ModalBody {...fullModalBodyProps}>
+                  {konfirmasiMode === "volume-bongkar" && (
+                    <Box
+                      mb={4}
+                      p={4}
+                      borderWidth="1px"
+                      borderColor="blue.200"
+                      borderRadius="md"
+                      bg="blue.50"
+                    >
+                      <Flex
+                        justify="space-between"
+                        align="center"
+                        gap={2}
+                        wrap="wrap"
+                        mb={3}
+                      >
+                        <Text fontWeight="semibold">
+                          Hasil Uji Lab Mobil Terakhir
+                        </Text>
+                        <Text fontSize="xs" color="gray.600">
+                          {latestUjiLabMobil?.createdAt
+                            ? formatTanggal(latestUjiLabMobil.createdAt)
+                            : ""}
+                        </Text>
+                      </Flex>
+                      {latestUjiLabMobil ? (
+                        <SimpleGrid
+                          columns={{ base: 2, sm: 3 }}
+                          spacing={3}
+                        >
+                          {[
+                            ["Hasil Atas", latestUjiLabMobil.hasilAtas],
+                            ["Hasil Tengah", latestUjiLabMobil.hasilTengah],
+                            ["Hasil Bawah", latestUjiLabMobil.hasilBawah],
+                            ["SG", latestUjiLabMobil.sg],
+                            ["API", latestUjiLabMobil.api],
+                            [
+                              "Rata-rata Hasil",
+                              getAverageHasilKualitas(latestUjiLabMobil),
+                            ],
+                          ].map(([label, value]) => (
+                            <Box
+                              key={label}
+                              p={3}
+                              borderWidth="1px"
+                              borderColor="blue.100"
+                              borderRadius="md"
+                              bg="white"
+                            >
+                              <Text
+                                fontSize="xs"
+                                color="gray.500"
+                                fontWeight="semibold"
+                              >
+                                {label}
+                              </Text>
+                              <Text fontWeight="semibold">
+                                {formatUjiLabMobilValue(value)}
+                              </Text>
+                            </Box>
+                          ))}
+                        </SimpleGrid>
+                      ) : (
+                        <Text fontSize="sm" color="gray.600">
+                          Belum ada data uji Lab Mobil.
+                        </Text>
+                      )}
+                    </Box>
+                  )}
                   <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
                     {konfirmasiMode === "edit" && (
                       <FormControl
@@ -3950,28 +4020,6 @@ const SuratJalan = () => {
                         </Box>
                       </>
                     )}
-
-                    {konfirmasiMode !== "tiba" && (
-                      <Box gridColumn={{ md: "span 2" }}>
-                        <FileUploadField
-                          label="Foto Lab"
-                          preview={values.fotoLabPreview}
-                          touched={touched.fotoLab}
-                          error={errors.fotoLab}
-                          isRequired={false}
-                          onChange={(file) => {
-                            setFieldValue("fotoLab", file);
-                            setFieldValue(
-                              "fotoLabPreview",
-                              file
-                                ? URL.createObjectURL(file)
-                                : getImageUrl(editingKonfirmasi?.fotoLab) || "",
-                            );
-                            setFieldTouched("fotoLab", true);
-                          }}
-                        />
-                      </Box>
-                    )}
                   </SimpleGrid>
                 </ModalBody>
                 <ModalFooter {...fullModalFooterProps}>
@@ -4007,7 +4055,6 @@ const SuratJalan = () => {
                                 api: true,
                                 BSNW: true,
                                 SG: true,
-                                fotoLab: true,
                               }
                             : konfirmasiMode === "bongkar"
                               ? {
@@ -4283,7 +4330,17 @@ const SuratJalan = () => {
         isCentered
       >
         <ModalOverlay />
-        <ModalContent {...fullModalContentProps}>
+        <ModalContent
+          {...fullModalContentProps}
+          mx={0}
+          my={0}
+          w="100vw"
+          maxW="100vw"
+          h="100dvh"
+          minH="100dvh"
+          maxH="100dvh"
+          borderRadius={0}
+        >
           <ModalHeader {...fullModalHeaderProps}>
             Detail Konfirmasi Penerimaan
           </ModalHeader>
@@ -4391,122 +4448,133 @@ const SuratJalan = () => {
                         )}
                       </Flex>
                     )}
-                    <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
-                      <MobileField label="Nomor Konfirmasi">
-                        {kp.nomor || "-"}
-                      </MobileField>
-                      <MobileField label="Tanggal">
-                        {formatTanggal(kp.tanggal)}
-                      </MobileField>
-                      <MobileField label="Jam Kedatangan">
-                        {formatJam(kp.jamKedatangan)}
-                      </MobileField>
-                      <MobileField label="Volume Diterima">
-                        <VolumeMultiSatuan
-                          volume={kp.volume}
-                          satuan={
-                            kp.suratJalan?.satuanVolume?.satuan ||
-                            selectedSuratJalanDetail?.satuanVolume?.satuan ||
-                            "Barrel"
-                          }
-                          primarySatuan="drum"
-                        />
-                      </MobileField>
-                      <MobileField label="Volume Air">
-                        {kp.volumeAir != null && kp.volumeAir !== ""
-                          ? formatVolumeNumber(Number(kp.volumeAir))
-                          : "-"}
-                      </MobileField>
-                      <MobileField label="Volume Akhir">
-                        {kp.volumeAkhir != null && kp.volumeAkhir !== ""
-                          ? formatVolumeNumber(Number(kp.volumeAkhir))
-                          : "-"}
-                      </MobileField>
+                    <SimpleGrid
+                      columns={{
+                        base: 1,
+                        lg: (kp.ujiLabMobils || []).length > 0 ? 2 : 1,
+                      }}
+                      spacing={4}
+                      alignItems="start"
+                    >
+                      <Box minW={0}>
+                        <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4}>
+                          <MobileField label="Nomor Konfirmasi">
+                            {kp.nomor || "-"}
+                          </MobileField>
+                          <MobileField label="Tanggal">
+                            {formatTanggal(kp.tanggal)}
+                          </MobileField>
+                          <MobileField label="Jam Kedatangan">
+                            {formatJam(kp.jamKedatangan)}
+                          </MobileField>
+                          <MobileField label="Volume Diterima">
+                            <VolumeMultiSatuan
+                              volume={kp.volume}
+                              satuan={
+                                kp.suratJalan?.satuanVolume?.satuan ||
+                                selectedSuratJalanDetail?.satuanVolume
+                                  ?.satuan ||
+                                "Barrel"
+                              }
+                              primarySatuan="drum"
+                            />
+                          </MobileField>
+                          <MobileField label="Volume Air">
+                            {kp.volumeAir != null && kp.volumeAir !== ""
+                              ? formatVolumeNumber(Number(kp.volumeAir))
+                              : "-"}
+                          </MobileField>
+                          <MobileField label="Volume Akhir">
+                            {kp.volumeAkhir != null && kp.volumeAkhir !== ""
+                              ? formatVolumeNumber(Number(kp.volumeAkhir))
+                              : "-"}
+                          </MobileField>
 
-                      <MobileField label="API">
-                        {kp.api != null && kp.api !== ""
-                          ? formatVolumeNumber(Number(kp.api))
-                          : "-"}
-                      </MobileField>
-                      <MobileField label="BSNW">
-                        {kp.BSNW != null && kp.BSNW !== ""
-                          ? formatVolumeNumber(Number(kp.BSNW))
-                          : "-"}
-                      </MobileField>
-                      <MobileField label="SG">
-                        {kp.SG != null && kp.SG !== ""
-                          ? formatVolumeNumber(Number(kp.SG))
-                          : "-"}
-                      </MobileField>
-                      <MobileField label="Mitra">
-                        {kp.suratJalan?.mitra?.nama ||
-                          selectedSuratJalanDetail?.mitra?.nama ||
-                          "-"}
-                      </MobileField>
-                      <MobileField label="Petugas Penerima (PK)">
-                        {kp.userPK?.nama || "-"}
-                      </MobileField>
-                      <MobileField label="Petugas Lab">
-                        {kp.userLab?.nama || "-"}
-                      </MobileField>
-                      <MobileField label="Status Pengisian Tanki">
-                        {(kp.pengisianTankis || []).length > 0
-                          ? `Sudah diisi (${
-                              Array.from(
-                                new Set(
-                                  (kp.pengisianTankis || [])
-                                    .map((item) => item.tanki?.kode)
-                                    .filter(Boolean),
-                                ),
-                              ).join(", ") ||
-                              `${kp.pengisianTankis.length} pengisian`
-                            })`
-                          : "Belum diisi tanki"}
-                      </MobileField>
-                      <Box gridColumn={{ sm: "span 2" }}>
-                        <MobileField label="Catatan">
-                          {kp.catatan || "-"}
-                        </MobileField>
-                      </Box>
-                      <Box>
-                        <MobileField label="Foto Bukti Penerimaan">
-                          {kp.foto ? (
-                            <Image
-                              src={getImageUrl(kp.foto)}
-                              alt={`Foto konfirmasi ${kp.nomor || kp.id}`}
-                              w="100%"
-                              maxH="220px"
-                              objectFit="cover"
-                              borderRadius="md"
-                              border="1px solid"
-                              borderColor="gray.200"
-                            />
-                          ) : (
-                            "-"
-                          )}
-                        </MobileField>
-                      </Box>
-                      <Box>
-                        <MobileField label="Foto Lab">
-                          {kp.fotoLab ? (
-                            <Image
-                              src={getImageUrl(kp.fotoLab)}
-                              alt={`Foto lab ${kp.nomor || kp.id}`}
-                              w="100%"
-                              maxH="220px"
-                              objectFit="cover"
-                              borderRadius="md"
-                              border="1px solid"
-                              borderColor="gray.200"
-                            />
-                          ) : (
-                            "-"
-                          )}
-                        </MobileField>
+                          <MobileField label="API">
+                            {kp.api != null && kp.api !== ""
+                              ? formatVolumeNumber(Number(kp.api))
+                              : "-"}
+                          </MobileField>
+                          <MobileField label="BSNW">
+                            {kp.BSNW != null && kp.BSNW !== ""
+                              ? formatVolumeNumber(Number(kp.BSNW))
+                              : "-"}
+                          </MobileField>
+                          <MobileField label="SG">
+                            {kp.SG != null && kp.SG !== ""
+                              ? formatVolumeNumber(Number(kp.SG))
+                              : "-"}
+                          </MobileField>
+                          <MobileField label="Mitra">
+                            {kp.suratJalan?.mitra?.nama ||
+                              selectedSuratJalanDetail?.mitra?.nama ||
+                              "-"}
+                          </MobileField>
+                          <MobileField label="Petugas Penerima (PK)">
+                            {kp.userPK?.nama || "-"}
+                          </MobileField>
+                          <MobileField label="Petugas Lab">
+                            {kp.userLab?.nama || "-"}
+                          </MobileField>
+                          <MobileField label="Status Pengisian Tanki">
+                            {(kp.pengisianTankis || []).length > 0
+                              ? `Sudah diisi (${
+                                  Array.from(
+                                    new Set(
+                                      (kp.pengisianTankis || [])
+                                        .map((item) => item.tanki?.kode)
+                                        .filter(Boolean),
+                                    ),
+                                  ).join(", ") ||
+                                  `${kp.pengisianTankis.length} pengisian`
+                                })`
+                              : "Belum diisi tanki"}
+                          </MobileField>
+                          <Box gridColumn={{ sm: "span 2" }}>
+                            <MobileField label="Catatan">
+                              {kp.catatan || "-"}
+                            </MobileField>
+                          </Box>
+                          <Box>
+                            <MobileField label="Foto Bukti Penerimaan">
+                              {kp.foto ? (
+                                <Image
+                                  src={getImageUrl(kp.foto)}
+                                  alt={`Foto konfirmasi ${kp.nomor || kp.id}`}
+                                  w="100%"
+                                  maxH="220px"
+                                  objectFit="cover"
+                                  borderRadius="md"
+                                  border="1px solid"
+                                  borderColor="gray.200"
+                                />
+                              ) : (
+                                "-"
+                              )}
+                            </MobileField>
+                          </Box>
+                          <Box>
+                            <MobileField label="Foto Lab">
+                              {kp.fotoLab ? (
+                                <Image
+                                  src={getImageUrl(kp.fotoLab)}
+                                  alt={`Foto lab ${kp.nomor || kp.id}`}
+                                  w="100%"
+                                  maxH="220px"
+                                  objectFit="cover"
+                                  borderRadius="md"
+                                  border="1px solid"
+                                  borderColor="gray.200"
+                                />
+                              ) : (
+                                "-"
+                              )}
+                            </MobileField>
+                          </Box>
+                        </SimpleGrid>
                       </Box>
                       {(kp.ujiLabMobils || []).length > 0 && (
                         <Box
-                          gridColumn={{ sm: "span 2" }}
                           p={3}
                           borderRadius="md"
                           bg="white"
@@ -4532,8 +4600,8 @@ const SuratJalan = () => {
                                 unduhKonfirmasiKualitas(
                                   [...kp.ujiLabMobils].sort(
                                     (a, b) =>
-                                      new Date(b.createdAt || 0) -
-                                      new Date(a.createdAt || 0),
+                                      new Date(a.createdAt || 0) -
+                                      new Date(b.createdAt || 0),
                                   ),
                                   selectedSuratJalanDetail || kp.suratJalan,
                                 )
@@ -4547,8 +4615,8 @@ const SuratJalan = () => {
                             {[...kp.ujiLabMobils]
                               .sort(
                                 (a, b) =>
-                                  new Date(b.createdAt || 0) -
-                                  new Date(a.createdAt || 0),
+                                  new Date(a.createdAt || 0) -
+                                  new Date(b.createdAt || 0),
                               )
                               .map((uji, index) => (
                                 <Box
