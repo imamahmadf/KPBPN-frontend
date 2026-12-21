@@ -1034,10 +1034,9 @@ const SuratJalan = () => {
     onOpen: onBatalOpen,
     onClose: onBatalClose,
   } = useDisclosure();
-  const {
-    isOpen: isFilterOpen,
-    onToggle: onFilterToggle,
-  } = useDisclosure({ defaultIsOpen: false });
+  const { isOpen: isFilterOpen, onToggle: onFilterToggle } = useDisclosure({
+    defaultIsOpen: false,
+  });
   const [selectedSuratJalan, setSelectedSuratJalan] = useState(null);
   const [editingSuratJalan, setEditingSuratJalan] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -2267,7 +2266,7 @@ const SuratJalan = () => {
     setSortBy("id");
     setSortOrder("DESC");
   };
-
+  ///catatan/
   const hasActiveFilter =
     mitraFilterId ||
     transportirFilterId ||
@@ -2572,10 +2571,7 @@ const SuratJalan = () => {
               <Heading size="sm" color="kpbpn">
                 Filter Pencarian
               </Heading>
-              <HStack
-                spacing={2}
-                alignSelf={{ base: "stretch", sm: "center" }}
-              >
+              <HStack spacing={2} alignSelf={{ base: "stretch", sm: "center" }}>
                 <Button
                   size="sm"
                   variant="outline"
@@ -2600,136 +2596,136 @@ const SuratJalan = () => {
             </Flex>
             <Collapse in={isFilterOpen} animateOpacity>
               <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Mitra
-                </FormLabel>
-                <Select2
-                  options={mitraOptions}
-                  placeholder="Semua mitra"
-                  isClearable
-                  value={selectedFilterOption(mitraOptions, mitraFilterId)}
-                  onChange={(opt) => setMitraFilterId(opt?.value || 0)}
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Mitra
+                  </FormLabel>
+                  <Select2
+                    options={mitraOptions}
+                    placeholder="Semua mitra"
+                    isClearable
+                    value={selectedFilterOption(mitraOptions, mitraFilterId)}
+                    onChange={(opt) => setMitraFilterId(opt?.value || 0)}
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Transportir
-                </FormLabel>
-                <Select2
-                  options={transportirOptions}
-                  placeholder="Semua transportir"
-                  isClearable
-                  value={selectedFilterOption(
-                    transportirOptions,
-                    transportirFilterId,
-                  )}
-                  onChange={(opt) => setTransportirFilterId(opt?.value || 0)}
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Transportir
+                  </FormLabel>
+                  <Select2
+                    options={transportirOptions}
+                    placeholder="Semua transportir"
+                    isClearable
+                    value={selectedFilterOption(
+                      transportirOptions,
+                      transportirFilterId,
+                    )}
+                    onChange={(opt) => setTransportirFilterId(opt?.value || 0)}
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Supir
-                </FormLabel>
-                <Select2
-                  options={supirOptions}
-                  placeholder="Semua supir"
-                  isClearable
-                  value={selectedFilterOption(supirOptions, supirFilterId)}
-                  onChange={(opt) => setSupirFilterId(opt?.value || 0)}
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Supir
+                  </FormLabel>
+                  <Select2
+                    options={supirOptions}
+                    placeholder="Semua supir"
+                    isClearable
+                    value={selectedFilterOption(supirOptions, supirFilterId)}
+                    onChange={(opt) => setSupirFilterId(opt?.value || 0)}
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Stasiun Pengumpul Minyak
-                </FormLabel>
-                <Select2
-                  options={stasiunOptions}
-                  placeholder="Semua stasiun"
-                  isClearable
-                  value={selectedFilterOption(
-                    stasiunOptions,
-                    stasiunPengumpulMinyakFilterId,
-                  )}
-                  onChange={(opt) =>
-                    setStasiunPengumpulMinyakFilterId(opt?.value || 0)
-                  }
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Stasiun Pengumpul Minyak
+                  </FormLabel>
+                  <Select2
+                    options={stasiunOptions}
+                    placeholder="Semua stasiun"
+                    isClearable
+                    value={selectedFilterOption(
+                      stasiunOptions,
+                      stasiunPengumpulMinyakFilterId,
+                    )}
+                    onChange={(opt) =>
+                      setStasiunPengumpulMinyakFilterId(opt?.value || 0)
+                    }
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Status Surat Jalan
-                </FormLabel>
-                <Select2
-                  options={statusOptions}
-                  placeholder="Semua status"
-                  isClearable
-                  value={selectedFilterOption(
-                    statusOptions,
-                    statusSuratJalanFilterId,
-                  )}
-                  onChange={(opt) =>
-                    setStatusSuratJalanFilterId(opt?.value || 0)
-                  }
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Status Surat Jalan
+                  </FormLabel>
+                  <Select2
+                    options={statusOptions}
+                    placeholder="Semua status"
+                    isClearable
+                    value={selectedFilterOption(
+                      statusOptions,
+                      statusSuratJalanFilterId,
+                    )}
+                    onChange={(opt) =>
+                      setStatusSuratJalanFilterId(opt?.value || 0)
+                    }
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Tanggal Awal
-                </FormLabel>
-                <Input
-                  type="date"
-                  value={tanggalAwal}
-                  onChange={(e) => setTanggalAwal(e.target.value)}
-                  {...filterInputProps}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Tanggal Awal
+                  </FormLabel>
+                  <Input
+                    type="date"
+                    value={tanggalAwal}
+                    onChange={(e) => setTanggalAwal(e.target.value)}
+                    {...filterInputProps}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Tanggal Akhir
-                </FormLabel>
-                <Input
-                  type="date"
-                  value={tanggalAkhir}
-                  onChange={(e) => setTanggalAkhir(e.target.value)}
-                  {...filterInputProps}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Tanggal Akhir
+                  </FormLabel>
+                  <Input
+                    type="date"
+                    value={tanggalAkhir}
+                    onChange={(e) => setTanggalAkhir(e.target.value)}
+                    {...filterInputProps}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Urutkan Berdasarkan
-                </FormLabel>
-                <Select2
-                  options={sortByOptions}
-                  value={selectedFilterOption(sortByOptions, sortBy)}
-                  onChange={(opt) => setSortBy(opt?.value || "id")}
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Urutkan Berdasarkan
+                  </FormLabel>
+                  <Select2
+                    options={sortByOptions}
+                    value={selectedFilterOption(sortByOptions, sortBy)}
+                    onChange={(opt) => setSortBy(opt?.value || "id")}
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
 
-              <FormControl>
-                <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
-                  Urutan
-                </FormLabel>
-                <Select2
-                  options={sortOrderOptions}
-                  value={selectedFilterOption(sortOrderOptions, sortOrder)}
-                  onChange={(opt) => setSortOrder(opt?.value || "DESC")}
-                  {...filterSelectStyles}
-                />
-              </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Urutan
+                  </FormLabel>
+                  <Select2
+                    options={sortOrderOptions}
+                    value={selectedFilterOption(sortOrderOptions, sortOrder)}
+                    onChange={(opt) => setSortOrder(opt?.value || "DESC")}
+                    {...filterSelectStyles}
+                  />
+                </FormControl>
               </SimpleGrid>
             </Collapse>
           </Box>
