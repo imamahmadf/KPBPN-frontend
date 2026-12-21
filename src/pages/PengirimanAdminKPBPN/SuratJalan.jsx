@@ -44,6 +44,7 @@ import {
   MenuList,
   MenuItem,
   MenuDivider,
+  Collapse,
   AlertDialog,
   AlertDialogBody,
   AlertDialogFooter,
@@ -53,7 +54,7 @@ import {
 } from "@chakra-ui/react";
 import { Select as Select2, AsyncSelect } from "chakra-react-select";
 import { Link as RouterLink } from "react-router-dom";
-import { BsChevronDown } from "react-icons/bs";
+import { BsChevronDown, BsChevronUp } from "react-icons/bs";
 import { useSelector } from "react-redux";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 import VolumeMultiSatuan from "../../Componets/VolumeMultiSatuan";
@@ -181,9 +182,7 @@ const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
     );
     context.textAlign = "right";
     context.fillText(
-      `Rata-rata: ${
-        average === null ? "-" : formatVolumeNumber(average)
-      }`,
+      `Rata-rata: ${average === null ? "-" : formatVolumeNumber(average)}`,
       canvas.width - 64,
       photoTop - 20,
     );
@@ -246,9 +245,7 @@ const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
   const blob = await new Promise((resolve, reject) => {
     canvas.toBlob(
       (result) =>
-        result
-          ? resolve(result)
-          : reject(new Error("Gagal membuat file JPG")),
+        result ? resolve(result) : reject(new Error("Gagal membuat file JPG")),
       "image/jpeg",
       0.92,
     );
@@ -1037,6 +1034,10 @@ const SuratJalan = () => {
     onOpen: onBatalOpen,
     onClose: onBatalClose,
   } = useDisclosure();
+  const {
+    isOpen: isFilterOpen,
+    onToggle: onFilterToggle,
+  } = useDisclosure({ defaultIsOpen: false });
   const [selectedSuratJalan, setSelectedSuratJalan] = useState(null);
   const [editingSuratJalan, setEditingSuratJalan] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -2281,14 +2282,6 @@ const SuratJalan = () => {
 
   const renderAksi = (item, fullWidth = false) => {
     if (isPetugasKeamanan) {
-      if (item.statusSuratJalanId !== 2) {
-        return (
-          <Text fontSize="sm" color="gray.400">
-            -
-          </Text>
-        );
-      }
-
       return (
         <Menu isLazy placement="bottom-end" strategy="fixed">
           <MenuButton
@@ -2301,8 +2294,13 @@ const SuratJalan = () => {
             Aksi
           </MenuButton>
           <MenuList minW="200px" zIndex={20}>
-            <MenuItem onClick={() => openKonfirmasiModal(item)}>
-              Konfirmasi
+            {item.statusSuratJalanId === 2 && (
+              <MenuItem onClick={() => openKonfirmasiModal(item)}>
+                Konfirmasi
+              </MenuItem>
+            )}
+            <MenuItem onClick={() => openDetailKonfirmasiModal(item)}>
+              Detail Konfirmasi
             </MenuItem>
           </MenuList>
         </Menu>
@@ -2319,6 +2317,11 @@ const SuratJalan = () => {
         key: "edit",
         label: "Edit",
         onClick: () => openEditModal(item),
+      },
+      {
+        key: "detail-konfirmasi",
+        label: "Detail Konfirmasi",
+        onClick: () => openDetailKonfirmasiModal(item),
       },
     ];
 
@@ -2358,11 +2361,6 @@ const SuratJalan = () => {
           label: "Konfirmasi Kualitas",
           onClick: () => openKonfirmasiKualitasFromList(item),
         },
-        {
-          key: "detail-konfirmasi",
-          label: "Detail Konfirmasi",
-          onClick: () => openDetailKonfirmasiModal(item),
-        },
       );
     }
 
@@ -2379,11 +2377,6 @@ const SuratJalan = () => {
           onClick: () => openKonfirmasiKualitasFromList(item),
         },
         {
-          key: "detail-konfirmasi",
-          label: "Detail Konfirmasi",
-          onClick: () => openDetailKonfirmasiModal(item),
-        },
-        {
           key: "unduh-berita-acara",
           label: "Unduh Berita Acara",
           onClick: () => unduhBeritaAcaraSuratJalan(item.id),
@@ -2397,11 +2390,6 @@ const SuratJalan = () => {
           key: "konfirmasi-kualitas",
           label: "Konfirmasi Kualitas",
           onClick: () => openKonfirmasiKualitasFromList(item),
-        },
-        {
-          key: "detail-konfirmasi",
-          label: "Detail Konfirmasi",
-          onClick: () => openDetailKonfirmasiModal(item),
         },
         {
           key: "unduh-berita-acara",
@@ -2560,11 +2548,11 @@ const SuratJalan = () => {
           </Flex>
 
           <Divider mb={6} />
-
+          {/* 
           <KendaraanOperasionalBoard
             data={kendaraanOperasional}
             isLoading={loadingKendaraan}
-          />
+          /> */}
 
           <Box
             mb={6}
@@ -2579,23 +2567,39 @@ const SuratJalan = () => {
               justify="space-between"
               direction={{ base: "column", sm: "row" }}
               gap={3}
-              mb={4}
+              mb={isFilterOpen ? 4 : 0}
             >
               <Heading size="sm" color="kpbpn">
                 Filter Pencarian
               </Heading>
-              <Button
-                size="sm"
-                variant="outline"
-                colorScheme="red"
-                onClick={resetFilter}
-                isDisabled={!hasActiveFilter}
+              <HStack
+                spacing={2}
                 alignSelf={{ base: "stretch", sm: "center" }}
               >
-                Reset Filter
-              </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  colorScheme="kpbpn"
+                  leftIcon={isFilterOpen ? <BsChevronUp /> : <BsChevronDown />}
+                  onClick={onFilterToggle}
+                  flex={{ base: 1, sm: "auto" }}
+                >
+                  {isFilterOpen ? "Sembunyikan" : "Tampilkan Filter"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  colorScheme="red"
+                  onClick={resetFilter}
+                  isDisabled={!hasActiveFilter}
+                  flex={{ base: 1, sm: "auto" }}
+                >
+                  Reset Filter
+                </Button>
+              </HStack>
             </Flex>
-            <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
+            <Collapse in={isFilterOpen} animateOpacity>
+              <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
               <FormControl>
                 <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
                   Mitra
@@ -2726,7 +2730,8 @@ const SuratJalan = () => {
                   {...filterSelectStyles}
                 />
               </FormControl>
-            </SimpleGrid>
+              </SimpleGrid>
+            </Collapse>
           </Box>
 
           <Divider mb={6} />
@@ -4542,10 +4547,7 @@ const SuratJalan = () => {
                                     gap={3}
                                     wrap="wrap"
                                   >
-                                    <Text
-                                      fontSize="sm"
-                                      fontWeight="semibold"
-                                    >
+                                    <Text fontSize="sm" fontWeight="semibold">
                                       Uji #{index + 1}
                                       {uji.createdAt
                                         ? ` · ${formatTanggal(uji.createdAt)}`
