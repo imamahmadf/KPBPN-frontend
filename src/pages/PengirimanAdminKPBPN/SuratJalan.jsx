@@ -316,6 +316,18 @@ const getAverageHasilKualitas = (uji) => {
   return values.reduce((total, value) => total + value, 0) / values.length;
 };
 
+const getLatestAverageHasilKualitas = (suratJalan) => {
+  const latestUji = (suratJalan.konfirmasiPenerimaans || [])
+    .flatMap((konfirmasi) => konfirmasi.ujiLabMobils || [])
+    .sort(
+      (a, b) =>
+        new Date(b.createdAt || 0).getTime() -
+        new Date(a.createdAt || 0).getTime(),
+    )[0];
+
+  return latestUji ? getAverageHasilKualitas(latestUji) : null;
+};
+
 const toDecimalInput = (value) => {
   if (value === null || value === undefined || value === "") return "";
   return String(value).replace(".", ",");
@@ -2776,6 +2788,8 @@ const SuratJalan = () => {
                   {dataSuratJalan.map((item, index) => {
                     const volumeSesuaiProduksi =
                       isVolumeSamaTotalProduksi(item);
+                    const rataRataUjiTerakhir =
+                      getLatestAverageHasilKualitas(item);
 
                     return (
                       <Box
@@ -2832,8 +2846,10 @@ const SuratJalan = () => {
                           <MobileField label="Transportir">
                             {item.transportir?.plat || "-"}
                           </MobileField>
-                          <MobileField label="Stasiun Pengumpul Minyak">
-                            {item.stasiunPengumpulMinyak?.nama || "-"}
+                          <MobileField label="Rata-rata BSNW Terakhir">
+                            {rataRataUjiTerakhir === null
+                              ? "-"
+                              : formatVolumeNumber(rataRataUjiTerakhir)}
                           </MobileField>
                           <MobileField label="Asal Minyak">
                             {formatAsalMinyakLabel(item.asalMinyak) || "-"}
@@ -2887,7 +2903,7 @@ const SuratJalan = () => {
                     <Th textTransform="capitalize">Tanggal</Th>
                     <Th textTransform="capitalize">Mitra</Th>
                     <Th textTransform="capitalize">Transportir</Th>
-                    <Th textTransform="capitalize">Stasiun Pengumpul Minyak</Th>
+                    <Th textTransform="capitalize">Rata-rata Uji Terakhir</Th>
                     {/* <Th textTransform="capitalize">Asal Minyak</Th> */}
                     <Th textTransform="capitalize" isNumeric>
                       Volume
@@ -2901,7 +2917,7 @@ const SuratJalan = () => {
                   {isLoading ? (
                     Array.from({ length: 5 }).map((_, idx) => (
                       <Tr key={idx}>
-                        {Array.from({ length: 11 }).map((__, i) => (
+                        {Array.from({ length: 10 }).map((__, i) => (
                           <Td key={i}>
                             <Skeleton height="20px" />
                           </Td>
@@ -2912,6 +2928,8 @@ const SuratJalan = () => {
                     dataSuratJalan.map((item, index) => {
                       const volumeSesuaiProduksi =
                         isVolumeSamaTotalProduksi(item);
+                      const rataRataUjiTerakhir =
+                        getLatestAverageHasilKualitas(item);
 
                       return (
                         <Tr
@@ -2939,7 +2957,11 @@ const SuratJalan = () => {
                           <Td>{formatTanggal(item.tanggal)}</Td>
                           <Td>{item.mitra?.nama || "-"}</Td>
                           <Td>{item.transportir?.plat || "-"}</Td>
-                          <Td>{item.stasiunPengumpulMinyak?.nama || "-"}</Td>
+                          <Td>
+                            {rataRataUjiTerakhir === null
+                              ? "-"
+                              : formatVolumeNumber(rataRataUjiTerakhir)}
+                          </Td>
                           {/* <Td>{formatAsalMinyakLabel(item.asalMinyak) || "-"}</Td> */}
                           <Td>
                             <VolumeMultiSatuan
@@ -2965,7 +2987,7 @@ const SuratJalan = () => {
                     })
                   ) : (
                     <Tr>
-                      <Td colSpan={11} textAlign="center" py={10}>
+                      <Td colSpan={10} textAlign="center" py={10}>
                         <VStack spacing={2}>
                           <Text fontSize="lg" color="gray.500">
                             Tidak ada data surat jalan
