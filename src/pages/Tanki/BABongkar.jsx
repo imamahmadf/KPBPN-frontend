@@ -424,6 +424,7 @@ const emptyBak3sForm = () => ({
   BSNW: "",
   produksi: "",
   sg: "",
+  air: "",
   file: null,
 });
 
@@ -988,6 +989,7 @@ const BABongkar = () => {
       BSNW: bak3s.BSNW ?? "",
       produksi: bak3s.produksi ?? "",
       sg: bak3s.sg ?? "",
+      air: bak3s.air ?? "",
       file: null,
     });
     onBak3sOpen();
@@ -1023,6 +1025,17 @@ const BABongkar = () => {
       return;
     }
 
+    if (bak3sForm.file && bak3sForm.file.size > 10 * 1024 * 1024) {
+      toast({
+        title: "Ukuran dokumen terlalu besar",
+        description: "Ukuran dokumen BAK3S maksimal 10 MB",
+        status: "warning",
+        duration: 4000,
+        isClosable: true,
+      });
+      return;
+    }
+
     setIsSubmittingBak3s(true);
     try {
       const formData = new FormData();
@@ -1032,6 +1045,7 @@ const BABongkar = () => {
       formData.append("BSNW", bak3sForm.BSNW);
       formData.append("produksi", bak3sForm.produksi);
       formData.append("sg", bak3sForm.sg);
+      formData.append("air", bak3sForm.air);
       if (user?.id) formData.append("userKPBPNId", user.id);
       if (bak3sForm.file) formData.append("dokumen", bak3sForm.file);
 
@@ -1040,10 +1054,8 @@ const BABongkar = () => {
         ? await axios.post(
             `${API_BASE}/tanki/edit/bak3s/${bak3sTarget.bak3s.id}`,
             formData,
-            { headers: { "Content-Type": "multipart/form-data" } },
           )
         : await axios.post(`${API_BASE}/tanki/post/bak3s`, formData, {
-            headers: { "Content-Type": "multipart/form-data" },
           });
 
       toast({
@@ -2398,7 +2410,7 @@ const BABongkar = () => {
             <VStack spacing={4} align="stretch">
               <Text fontSize="sm" color="gray.600">
                 Setiap BA Bongkar hanya memiliki satu BAK3S. Isi tanggal, API,
-                BSNW, produksi, SG, dan unggah dokumen.
+                BSNW, produksi, SG, data air, dan unggah dokumen.
               </Text>
               {!bak3sTarget?.bak3s?.id && (
                 <Text fontSize="sm" color="gray.500">
@@ -2463,6 +2475,17 @@ const BABongkar = () => {
                     }
                   />
                 </FormControl>
+                <FormControl>
+                  <FormLabel>Air</FormLabel>
+                  <Input
+                    type="number"
+                    step="0.001"
+                    value={bak3sForm.air}
+                    onChange={(e) =>
+                      handleBak3sFieldChange("air", e.target.value)
+                    }
+                  />
+                </FormControl>
               </SimpleGrid>
               <FormControl>
                 <FormLabel>Dokumen</FormLabel>
@@ -2473,6 +2496,7 @@ const BABongkar = () => {
                     handleBak3sFieldChange("file", e.target.files?.[0] || null)
                   }
                 />
+                <FormHelperText>Maksimal 10 MB. PDF, DOC, DOCX, JPG, atau PNG.</FormHelperText>
                 {bak3sTarget?.bak3s?.dokumen && !bak3sForm.file && (
                   <FormHelperText>
                     Dokumen saat ini:{" "}

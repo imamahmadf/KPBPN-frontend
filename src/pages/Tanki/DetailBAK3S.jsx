@@ -87,6 +87,14 @@ const formatAngka = (value) => {
   return formatVolumeNumber(angka);
 };
 
+const formatAirBarrel = (value) => {
+  if (value === null || value === undefined || value === "") return "-";
+  const air = Number(value);
+  if (!Number.isFinite(air)) return "-";
+  const volumeBarrel = roundVolumeNumber(air * 7.034, 3);
+  return volumeBarrel === null ? "-" : `${formatAngka(volumeBarrel)} barrel`;
+};
+
 const excelNumber = (value) => {
   if (value === null || value === undefined || value === "") return "";
   const angka = Number(value);
@@ -1945,6 +1953,7 @@ function DetailBAK3S({ match }) {
                         <Th textTransform="capitalize">BSNW</Th>
                         <Th textTransform="capitalize">Produksi</Th>
                         <Th textTransform="capitalize">SG</Th>
+                        <Th textTransform="capitalize">Air (barrel)</Th>
                         <Th textTransform="capitalize">Dibuat oleh</Th>
                         <Th textTransform="capitalize">Dokumen</Th>
                       </Tr>
@@ -1962,6 +1971,7 @@ function DetailBAK3S({ match }) {
                           />
                         </Td>
                         <Td>{formatAngka(data.sg)}</Td>
+                        <Td>{formatAirBarrel(data.air)}</Td>
                         <Td>{data.userKPBPN?.nama || "-"}</Td>
                         <Td>{renderDokumen(data.dokumen)}</Td>
                       </Tr>
