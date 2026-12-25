@@ -221,6 +221,10 @@ const menuData = [
         label: "Konfirmasi Penerimaan",
         path: "/pengiriman-kpbpn/konfirmasi-penerimaan",
       },
+      {
+        label: "Uji Lab Mobil",
+        path: "/pengiriman-kpbpn/uji-lab-mobil",
+      },
     ],
   },
   {

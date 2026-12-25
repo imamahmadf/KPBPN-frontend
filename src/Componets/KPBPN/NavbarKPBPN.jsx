@@ -80,7 +80,13 @@ const menuData = [
     title: "pengiriman KPBPN",
     icon: BiCar,
     pathPrefix: "/pengiriman-kpbpn",
-    items: [{ label: "Surat jalan", path: "/pengiriman-kpbpn/surat-jalan" }],
+    items: [
+      { label: "Surat jalan", path: "/pengiriman-kpbpn/surat-jalan" },
+      {
+        label: "Uji Lab Mobil",
+        path: "/pengiriman-kpbpn/uji-lab-mobil",
+      },
+    ],
   },
 
   {
