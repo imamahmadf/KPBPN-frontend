@@ -133,7 +133,7 @@ const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
 
   const canvas = document.createElement("canvas");
   canvas.width = 1600;
-  canvas.height = Math.max(1080, 1080 + (ujis.length - 1) * 690);
+  canvas.height = Math.max(1160, 1160 + (ujis.length - 1) * 800);
   const context = canvas.getContext("2d");
   if (!context) throw new Error("Gagal menyiapkan gambar JPG");
 
@@ -167,7 +167,8 @@ const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
   const photoWidth = 480;
   const photoHeight = 640;
   ujis.forEach((uji, ujiIndex) => {
-    const photoTop = 385 + ujiIndex * 690;
+    const sectionTop = 365 + ujiIndex * 800;
+    const photoTop = 475 + ujiIndex * 800;
     const average = getAverageHasilKualitas(uji);
     context.fillStyle = "#17365d";
     context.font = "bold 22px Arial";
@@ -178,15 +179,36 @@ const createKonfirmasiKualitasJpg = async (ujiList, suratJalan) => {
           : ""
       }`,
       64,
-      photoTop - 20,
+      sectionTop,
     );
     context.textAlign = "right";
     context.fillText(
       `Rata-rata: ${average === null ? "-" : formatVolumeNumber(average)}`,
       canvas.width - 64,
-      photoTop - 20,
+      sectionTop,
     );
     context.textAlign = "left";
+    [
+      ["SG", uji.sg],
+      ["API", uji.api],
+    ].forEach(([label, value], index) => {
+      const metricWidth = (canvas.width - 128 - 16) / 2;
+      const x = 64 + index * (metricWidth + 16);
+      const metricTop = sectionTop + 20;
+      context.fillStyle = "#ffffff";
+      context.fillRect(x, metricTop, metricWidth, 70);
+      context.fillStyle = "#64748b";
+      context.font = "bold 18px Arial";
+      context.fillText(label, x + 20, metricTop + 27);
+      context.fillStyle = "#17365d";
+      context.font = "bold 28px Arial";
+      context.fillText(
+        formatUjiLabMobilValue(value),
+        x + 20,
+        metricTop + 58,
+        metricWidth - 40,
+      );
+    });
     getPhotoFields(uji).forEach(({ label, value }, index) => {
       const x = 64 + index * 496;
       context.fillStyle = "#ffffff";

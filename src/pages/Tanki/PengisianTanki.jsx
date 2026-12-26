@@ -38,7 +38,6 @@ import {
   SimpleGrid,
   CheckboxGroup,
   Stack,
-  Collapse,
   Skeleton,
   FormHelperText,
   Flex,
@@ -193,6 +192,25 @@ const formatBswPengisian = (item) => {
   return formatAngka(item?.BSW);
 };
 
+const renderVolumeAkhirPengisian = (item) => {
+  const konfirmasiPenerimaans = item?.konfirmasiPenerimaans || [];
+  if (konfirmasiPenerimaans.length === 0) return "-";
+
+  return (
+    <Stack spacing={1} align="start">
+      {konfirmasiPenerimaans.map((kp) => (
+        <VolumeMultiSatuan
+          key={kp.id}
+          volume={kp.volumeAkhir}
+          satuan="drum"
+          fontSize="xs"
+          primarySatuan="liter"
+        />
+      ))}
+    </Stack>
+  );
+};
+
 const getSelectedKonfirmasi = (ids, options) =>
   (options || []).filter((item) => (ids || []).includes(String(item.id)));
 
@@ -205,7 +223,7 @@ const getLinkedTankiKode = (kp) =>
     ),
   );
 
-const PENGISIAN_TANKI_COL_COUNT = 18;
+const PENGISIAN_TANKI_COL_COUNT = 19;
 
 const MobileField = ({ label, children }) => (
   <Box>
@@ -255,11 +273,6 @@ const PengisianTanki = () => {
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [expandedProduksiId, setExpandedProduksiId] = useState(null);
-  const [produksiPanel, setProduksiPanel] = useState({
-    loading: false,
-    groups: [],
-  });
   const [tanggalAwal, setTanggalAwal] = useState("");
   const [tanggalAkhir, setTanggalAkhir] = useState("");
   const [tangkiFilterId, setTangkiFilterId] = useState("");
@@ -286,13 +299,11 @@ const PengisianTanki = () => {
 
   const changePage = ({ selected }) => {
     setPage(selected);
-    setExpandedProduksiId(null);
     dataListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
   const resetPageForFilter = () => {
     setPage(0);
-    setExpandedProduksiId(null);
   };
 
   const resetFilter = () => {
@@ -650,198 +661,6 @@ const PengisianTanki = () => {
     });
   };
 
-  const fetchProduksiForPengisian = async (item) => {
-    setProduksiPanel({ loading: true, groups: [] });
-
-    const suratJalanMap = new Map();
-    (item.konfirmasiPenerimaans || []).forEach((kp) => {
-      if (kp.suratJalan?.id && !suratJalanMap.has(kp.suratJalan.id)) {
-        suratJalanMap.set(kp.suratJalan.id, kp.suratJalan);
-      }
-    });
-
-    if (suratJalanMap.size === 0) {
-      setProduksiPanel({ loading: false, groups: [] });
-      return;
-    }
-
-    try {
-      const groups = await Promise.all(
-        Array.from(suratJalanMap.entries()).map(async ([id, sj]) => {
-          const res = await axios.get(
-            `${API_BASE}/pengiriman/get/produksi-sumur/${id}`,
-          );
-          const sumurList = res.data.resultSumurMinyak || [];
-          const existingProduksi = res.data.resultProduksi || [];
-
-          const rows = sumurList.map((sumur) => {
-            const existing = existingProduksi.find(
-              (p) => p.sumurMinyakId === sumur.id,
-            );
-            return {
-              ...sumur,
-              produksi: existing?.produksi ?? null,
-            };
-          });
-
-          const totalProduksi = rows.reduce(
-            (sum, row) => sum + (row.produksi || 0),
-            0,
-          );
-
-          return {
-            suratJalan: res.data.suratJalan || sj,
-            rows,
-            totalProduksi,
-          };
-        }),
-      );
-
-      setProduksiPanel({ loading: false, groups });
-    } catch (err) {
-      console.error(err);
-      setExpandedProduksiId(null);
-      setProduksiPanel({ loading: false, groups: [] });
-      toast({
-        title: "Gagal memuat produksi sumur",
-        description: err.response?.data?.error || err.message,
-        status: "error",
-        duration: 4000,
-        isClosable: true,
-      });
-    }
-  };
-
-  const toggleProduksiPanel = async (item) => {
-    if (expandedProduksiId === item.id) {
-      setExpandedProduksiId(null);
-      return;
-    }
-
-    setExpandedProduksiId(item.id);
-    await fetchProduksiForPengisian(item);
-  };
-
-  const hasLinkedSuratJalan = (item) =>
-    (item.konfirmasiPenerimaans || []).some((kp) => kp.suratJalan?.id);
-
-  const renderProduksiPanelContent = (item) => {
-    if (!hasLinkedSuratJalan(item)) {
-      return (
-        <Text fontSize="sm" color="gray.500">
-          Tidak ada surat jalan terkait pada pengisian ini
-        </Text>
-      );
-    }
-
-    if (produksiPanel.loading) {
-      return (
-        <Stack spacing={2}>
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-        </Stack>
-      );
-    }
-
-    if (produksiPanel.groups.length === 0) {
-      return (
-        <Text fontSize="sm" color="gray.500">
-          Tidak ada data produksi sumur
-        </Text>
-      );
-    }
-
-    return (
-      <Stack spacing={6}>
-        {produksiPanel.groups.map((group) => {
-          const sj = group.suratJalan;
-          const volume = sj?.volume;
-          const satuan = sj?.satuanVolume?.satuan;
-
-          return (
-            <Box
-              key={sj?.id}
-              p={4}
-              borderRadius="md"
-              border="1px solid"
-              borderColor="gray.200"
-              bg="white"
-            >
-              <HStack
-                justify="space-between"
-                align="start"
-                mb={3}
-                flexWrap="wrap"
-                gap={2}
-              >
-                <Box>
-                  <Text fontSize="sm" fontWeight="bold" color="kpbpn">
-                    Surat Jalan: {sj?.nomor || "-"}
-                  </Text>
-                  <Text fontSize="xs" color="gray.500">
-                    {sj?.mitra?.nama || "-"} · {formatDate(sj?.tanggal)}
-                    {sj?.supir?.nama ? ` · Supir: ${sj.supir.nama}` : ""}
-                  </Text>
-                  <HStack spacing={1} align="start" mt={0.5}>
-                    <Text fontSize="xs" color="gray.500">
-                      Volume:
-                    </Text>
-                    <VolumeMultiSatuan
-                      volume={volume}
-                      satuan={satuan}
-                      fontSize="xs"
-                      primarySatuan="liter"
-                    />
-                  </HStack>
-                </Box>
-                <Badge
-                  colorScheme={
-                    group.totalProduksi === volume ? "green" : "orange"
-                  }
-                  variant="subtle"
-                >
-                  Total Produksi: {group.totalProduksi}
-                </Badge>
-              </HStack>
-
-              {group.rows.length === 0 ? (
-                <Text fontSize="sm" color="gray.500">
-                  Tidak ada data sumur minyak untuk mitra ini
-                </Text>
-              ) : (
-                <Box overflowX="auto">
-                  <Table size="sm" variant="simple">
-                    <Thead bg="gray.100">
-                      <Tr>
-                        <Th>No</Th>
-                        <Th>Nomor Sumur</Th>
-                        <Th>Nama Sumur</Th>
-                        <Th isNumeric>Produksi</Th>
-                      </Tr>
-                    </Thead>
-                    <Tbody>
-                      {group.rows.map((sumur, idx) => (
-                        <Tr key={sumur.id}>
-                          <Td>{idx + 1}</Td>
-                          <Td>{sumur.nomor || "-"}</Td>
-                          <Td>{sumur.nama || "-"}</Td>
-                          <Td isNumeric fontWeight="medium">
-                            {sumur.produksi != null ? sumur.produksi : "-"}
-                          </Td>
-                        </Tr>
-                      ))}
-                    </Tbody>
-                  </Table>
-                </Box>
-              )}
-            </Box>
-          );
-        })}
-      </Stack>
-    );
-  };
-
   useEffect(() => {
     const loadTanki = async () => {
       try {
@@ -911,16 +730,10 @@ const PengisianTanki = () => {
   const colSpan = PENGISIAN_TANKI_COL_COUNT + 1;
 
   const renderAksiButtons = (item, fullWidth = false) => {
-    const isProduksiExpanded = expandedProduksiId === item.id;
     const cetakMode = loadingCetak[item.id];
     const isCetakLoading = Boolean(cetakMode);
 
     const actions = [
-      {
-        key: "produksi",
-        label: isProduksiExpanded ? "Tutup Produksi" : "Produksi",
-        onClick: () => toggleProduksiPanel(item),
-      },
       {
         key: "edit",
         label: "Edit",
@@ -1227,10 +1040,10 @@ const PengisianTanki = () => {
                 <Stack spacing={4}>
                   {dataPengisian.map((item, index) => {
                     const sudahAdaBA = Boolean(item.BABongkarId);
-                    const konfirmasiNomors = getKonfirmasiNomorFromPengisian(item);
+                    const konfirmasiNomors =
+                      getKonfirmasiNomorFromPengisian(item);
                     const mitraNames = getMitraNamesFromPengisian(item);
                     const supirNames = getSupirNamesFromPengisian(item);
-                    const isProduksiExpanded = expandedProduksiId === item.id;
 
                     return (
                       <Box
@@ -1266,6 +1079,9 @@ const PengisianTanki = () => {
                         <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
                           <MobileField label="No. Konfirmasi">
                             {renderNameListCell(konfirmasiNomors)}
+                          </MobileField>
+                          <MobileField label="Volume Akhir">
+                            {renderVolumeAkhirPengisian(item)}
                           </MobileField>
                           <MobileField label="Mitra">
                             {renderNameListCell(mitraNames)}
@@ -1337,20 +1153,6 @@ const PengisianTanki = () => {
                         )}
 
                         <Box mt={4}>{renderAksiButtons(item, true)}</Box>
-
-                        <Collapse in={isProduksiExpanded} animateOpacity>
-                          <Box
-                            mt={4}
-                            pt={4}
-                            borderTopWidth="1px"
-                            borderColor="gray.100"
-                          >
-                            <Heading size="sm" mb={3} color="kpbpn">
-                              Produksi Sumur Minyak
-                            </Heading>
-                            {renderProduksiPanelContent(item)}
-                          </Box>
-                        </Collapse>
                       </Box>
                     );
                   })}
@@ -1376,6 +1178,7 @@ const PengisianTanki = () => {
                       <Th>Tanggal</Th>
                       <Th>Tangki</Th>
                       <Th>No. Konfirmasi</Th>
+                      <Th>Volume Akhir BAPM</Th>
                       <Th>Mitra</Th>
                       <Th>Supir</Th>
                       <Th>Gross</Th>
@@ -1409,8 +1212,6 @@ const PengisianTanki = () => {
                           getKonfirmasiNomorFromPengisian(item);
                         const mitraNames = getMitraNamesFromPengisian(item);
                         const supirNames = getSupirNamesFromPengisian(item);
-                        const isProduksiExpanded =
-                          expandedProduksiId === item.id;
 
                         return (
                           <React.Fragment key={item.id}>
@@ -1421,6 +1222,7 @@ const PengisianTanki = () => {
                               <Td whiteSpace="nowrap">
                                 {renderNameListCell(konfirmasiNomors)}
                               </Td>
+                              <Td>{renderVolumeAkhirPengisian(item)}</Td>
                               <Td>{renderNameListCell(mitraNames)}</Td>
                               <Td>{renderNameListCell(supirNames)}</Td>
                               <Td>
@@ -1483,26 +1285,6 @@ const PengisianTanki = () => {
                               </Td>
                               <Td whiteSpace="nowrap">
                                 {renderAksiButtons(item)}
-                              </Td>
-                            </Tr>
-                            <Tr>
-                              <Td colSpan={colSpan} p={0} borderBottom="none">
-                                <Collapse
-                                  in={isProduksiExpanded}
-                                  animateOpacity
-                                >
-                                  <Box
-                                    p={4}
-                                    bg="orange.50"
-                                    borderTopWidth="1px"
-                                    borderColor="gray.200"
-                                  >
-                                    <Heading size="sm" mb={3} color="kpbpn">
-                                      Produksi Sumur Minyak
-                                    </Heading>
-                                    {renderProduksiPanelContent(item)}
-                                  </Box>
-                                </Collapse>
                               </Td>
                             </Tr>
                           </React.Fragment>
@@ -1595,25 +1377,25 @@ const PengisianTanki = () => {
             ) : (
               <VStack spacing={4} align="stretch">
                 <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
-                    <FormControl isRequired>
-                      <FormLabel>Tanggal</FormLabel>
-                      <Input
-                        name="tanggal"
-                        type="date"
-                        value={editForm.tanggal}
-                        onChange={handleEditFieldChange}
-                      />
-                    </FormControl>
+                  <FormControl isRequired>
+                    <FormLabel>Tanggal</FormLabel>
+                    <Input
+                      name="tanggal"
+                      type="date"
+                      value={editForm.tanggal}
+                      onChange={handleEditFieldChange}
+                    />
+                  </FormControl>
 
-                    <FormControl isRequired>
-                      <FormLabel>Jam</FormLabel>
-                      <Input
-                        name="jam"
-                        type="time"
-                        value={editForm.jam}
-                        onChange={handleEditFieldChange}
-                      />
-                    </FormControl>
+                  <FormControl isRequired>
+                    <FormLabel>Jam</FormLabel>
+                    <Input
+                      name="jam"
+                      type="time"
+                      value={editForm.jam}
+                      onChange={handleEditFieldChange}
+                    />
+                  </FormControl>
 
                   <FormControl isRequired>
                     <FormLabel>Tangki</FormLabel>
@@ -1786,8 +1568,8 @@ const PengisianTanki = () => {
                   <FormLabel mb={3}>Konfirmasi Penerimaan (opsional)</FormLabel>
                   <Text fontSize="sm" color="gray.500" mb={3}>
                     Hanya surat jalan berstatus BONGKAR yang ditampilkan.
-                    Konfirmasi yang sudah terhubung ke pengisian ini tetap
-                    dapat dipilih.
+                    Konfirmasi yang sudah terhubung ke pengisian ini tetap dapat
+                    dipilih.
                   </Text>
                   {editKonfirmasiOptions.length === 0 ? (
                     <Text fontSize="sm" color="gray.500">
@@ -1833,6 +1615,13 @@ const PengisianTanki = () => {
                                     kp.suratJalan?.satuanVolume?.satuan ||
                                     "Barrel"
                                   }
+                                  fontSize="sm"
+                                  primarySatuan="liter"
+                                />
+                                {" — Vol. Akhir: "}
+                                <VolumeMultiSatuan
+                                  volume={kp.volumeAkhir}
+                                  satuan="drum"
                                   fontSize="sm"
                                   primarySatuan="liter"
                                 />
@@ -1882,10 +1671,19 @@ const PengisianTanki = () => {
         scrollBehavior="inside"
       >
         <ModalOverlay />
-        <ModalContent h={{ base: "100dvh", md: "88vh" }} my={{ base: 0, md: 8 }}>
+        <ModalContent
+          h={{ base: "100dvh", md: "88vh" }}
+          my={{ base: 0, md: 8 }}
+        >
           <ModalHeader pr={12}>Pratinjau BAST</ModalHeader>
           <ModalCloseButton />
-          <ModalBody display="flex" flex="1" flexDir="column" minH={0} overflow="hidden">
+          <ModalBody
+            display="flex"
+            flex="1"
+            flexDir="column"
+            minH={0}
+            overflow="hidden"
+          >
             {previewBAST?.url && (
               <Box
                 as="iframe"
@@ -1919,7 +1717,8 @@ const PengisianTanki = () => {
                 cetakBAST(previewBAST.item, "docx");
               }}
               isLoading={
-                previewBAST?.item && loadingCetak[previewBAST.item.id] === "docx"
+                previewBAST?.item &&
+                loadingCetak[previewBAST.item.id] === "docx"
               }
             >
               Unduh Word

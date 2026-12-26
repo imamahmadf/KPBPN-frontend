@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
 import { Formik, Form } from "formik";
 import * as Yup from "yup";
@@ -9,6 +9,7 @@ import {
   Badge,
   Box,
   Button,
+  Collapse,
   Container,
   Flex,
   FormControl,
@@ -25,6 +26,7 @@ import {
   ModalFooter,
   ModalHeader,
   ModalOverlay,
+  Select,
   SimpleGrid,
   Skeleton,
   Spacer,
@@ -349,6 +351,16 @@ function KonfirmasiPenerimaan() {
   const [totalPage, setTotalPage] = useState(0);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [filterSeed, setFilterSeed] = useState(null);
+  const [mitraFilterId, setMitraFilterId] = useState("");
+  const [transportirFilterId, setTransportirFilterId] = useState("");
+  const [supirFilterId, setSupirFilterId] = useState("");
+  const [statusSuratJalanFilterId, setStatusSuratJalanFilterId] = useState("");
+  const [tanggalAwal, setTanggalAwal] = useState("");
+  const [tanggalAkhir, setTanggalAkhir] = useState("");
+  const [sortBy, setSortBy] = useState("tanggal");
+  const [sortOrder, setSortOrder] = useState("DESC");
   const [isLoading, setIsLoading] = useState(false);
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(null);
@@ -402,7 +414,7 @@ function KonfirmasiPenerimaan() {
     }
   };
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     setIsLoading(true);
     try {
       const res = await axios.get(
@@ -412,6 +424,14 @@ function KonfirmasiPenerimaan() {
             page,
             limit: LIMIT,
             search: search || undefined,
+            mitraId: mitraFilterId || undefined,
+            transportirId: transportirFilterId || undefined,
+            supirId: supirFilterId || undefined,
+            statusSuratJalanId: statusSuratJalanFilterId || undefined,
+            startDate: tanggalAwal || undefined,
+            endDate: tanggalAkhir || undefined,
+            sortBy,
+            sortOrder,
           },
         },
       );
@@ -432,16 +452,77 @@ function KonfirmasiPenerimaan() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [
+    page,
+    search,
+    mitraFilterId,
+    transportirFilterId,
+    supirFilterId,
+    statusSuratJalanFilterId,
+    tanggalAwal,
+    tanggalAkhir,
+    sortBy,
+    sortOrder,
+    toast,
+  ]);
 
   useEffect(() => {
     fetchData();
-  }, [page, search]);
+  }, [fetchData]);
+
+  useEffect(() => {
+    const fetchFilterSeed = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/pengiriman/get/seed`);
+        setFilterSeed(res.data);
+      } catch (err) {
+        console.error(err);
+        toast({
+          title: "Error!",
+          description: "Gagal memuat pilihan filter konfirmasi penerimaan",
+          status: "error",
+          duration: 5000,
+          isClosable: true,
+        });
+      }
+    };
+    fetchFilterSeed();
+  }, [toast]);
 
   const applySearch = (event) => {
     event.preventDefault();
     setPage(0);
     setSearch(searchInput.trim());
+  };
+
+  const resetFilter = () => {
+    setSearchInput("");
+    setSearch("");
+    setMitraFilterId("");
+    setTransportirFilterId("");
+    setSupirFilterId("");
+    setStatusSuratJalanFilterId("");
+    setTanggalAwal("");
+    setTanggalAkhir("");
+    setSortBy("tanggal");
+    setSortOrder("DESC");
+    setPage(0);
+  };
+
+  const hasActiveFilter =
+    search ||
+    mitraFilterId ||
+    transportirFilterId ||
+    supirFilterId ||
+    statusSuratJalanFilterId ||
+    tanggalAwal ||
+    tanggalAkhir ||
+    sortBy !== "tanggal" ||
+    sortOrder !== "DESC";
+
+  const updateFilter = (setter) => (event) => {
+    setter(event.target.value);
+    setPage(0);
   };
 
   const openDetail = (item) => {
@@ -671,34 +752,212 @@ function KonfirmasiPenerimaan() {
             <Spacer />
           </Flex>
 
-          <Box as="form" onSubmit={applySearch} mb={6}>
-            <HStack align="end" spacing={3} flexWrap="wrap">
-              <FormControl maxW={{ base: "100%", md: "360px" }}>
-                <FormLabel fontSize="sm">Cari</FormLabel>
-                <Input
-                  bgColor="terang"
-                  placeholder="Nomor konfirmasi, surat jalan, atau mitra"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                />
-              </FormControl>
-              <Button type="submit" variant="primary">
-                Cari
-              </Button>
-              {search && (
+          <Box
+            mb={6}
+            p={{ base: 4, md: 5 }}
+            border="1px solid"
+            borderColor="gray.200"
+            borderRadius="lg"
+            bg="gray.50"
+          >
+            <Flex
+              align={{ base: "stretch", sm: "center" }}
+              justify="space-between"
+              direction={{ base: "column", sm: "row" }}
+              gap={3}
+              mb={isFilterOpen ? 4 : 0}
+            >
+              <Heading size="sm" color="kpbpn">
+                Filter Pencarian
+              </Heading>
+              <HStack spacing={2} alignSelf={{ base: "stretch", sm: "center" }}>
                 <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setSearchInput("");
-                    setSearch("");
-                    setPage(0);
-                  }}
+                  size="sm"
+                  variant="outline"
+                  colorScheme="kpbpn"
+                  onClick={() => setIsFilterOpen((prev) => !prev)}
+                  flex={{ base: 1, sm: "auto" }}
                 >
-                  Reset
+                  {isFilterOpen ? "Sembunyikan" : "Tampilkan Filter"}
                 </Button>
-              )}
-            </HStack>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  colorScheme="red"
+                  onClick={resetFilter}
+                  isDisabled={!hasActiveFilter}
+                  flex={{ base: 1, sm: "auto" }}
+                >
+                  Reset Filter
+                </Button>
+              </HStack>
+            </Flex>
+            <Collapse in={isFilterOpen} animateOpacity>
+              <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
+                <FormControl gridColumn={{ xl: "span 2" }}>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Cari
+                  </FormLabel>
+                  <Box as="form" onSubmit={applySearch}>
+                    <HStack align="end" spacing={3}>
+                      <Input
+                        bg="white"
+                        h="44px"
+                        borderColor="gray.200"
+                        placeholder="Nomor konfirmasi, surat jalan, atau mitra"
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                      />
+                      <Button type="submit" variant="primary">
+                        Cari
+                      </Button>
+                    </HStack>
+                  </Box>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Mitra
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={mitraFilterId}
+                    onChange={updateFilter(setMitraFilterId)}
+                  >
+                    <option value="">Semua mitra</option>
+                    {(filterSeed?.resultMitra || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nama || `Mitra #${item.id}`}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Transportir
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={transportirFilterId}
+                    onChange={updateFilter(setTransportirFilterId)}
+                  >
+                    <option value="">Semua transportir</option>
+                    {(filterSeed?.resultTransportir || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.plat || `Transportir #${item.id}`}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Supir
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={supirFilterId}
+                    onChange={updateFilter(setSupirFilterId)}
+                  >
+                    <option value="">Semua supir</option>
+                    {(filterSeed?.resultSupir || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nama || `Supir #${item.id}`}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Status Surat Jalan
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={statusSuratJalanFilterId}
+                    onChange={updateFilter(setStatusSuratJalanFilterId)}
+                  >
+                    <option value="">Semua status</option>
+                    {(filterSeed?.resultStatusSuratJalan || []).map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.status || `Status #${item.id}`}
+                      </option>
+                    ))}
+                  </Select>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Tanggal Konfirmasi Awal
+                  </FormLabel>
+                  <Input
+                    type="date"
+                    bg="white"
+                    h="44px"
+                    value={tanggalAwal}
+                    onChange={updateFilter(setTanggalAwal)}
+                  />
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Tanggal Konfirmasi Akhir
+                  </FormLabel>
+                  <Input
+                    type="date"
+                    bg="white"
+                    h="44px"
+                    value={tanggalAkhir}
+                    onChange={updateFilter(setTanggalAkhir)}
+                  />
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Urutkan Berdasarkan
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={sortBy}
+                    onChange={updateFilter(setSortBy)}
+                  >
+                    <option value="id">Index</option>
+                    <option value="tanggal">Tanggal</option>
+                    <option value="nomor">Nomor konfirmasi</option>
+                    <option value="volume">Volume</option>
+                  </Select>
+                </FormControl>
+                <FormControl>
+                  <FormLabel fontSize="sm" fontWeight="medium" mb={1.5}>
+                    Urutan
+                  </FormLabel>
+                  <Select
+                    bg="white"
+                    h="44px"
+                    value={sortOrder}
+                    onChange={updateFilter(setSortOrder)}
+                  >
+                    <option value="DESC">
+                      {sortBy === "volume"
+                        ? "Volume terbesar"
+                        : sortBy === "nomor"
+                          ? "Nomor Z-A"
+                          : sortBy === "tanggal"
+                            ? "Tanggal terbaru"
+                            : "Index terbesar"}
+                    </option>
+                    <option value="ASC">
+                      {sortBy === "volume"
+                        ? "Volume terkecil"
+                        : sortBy === "nomor"
+                          ? "Nomor A-Z"
+                          : sortBy === "tanggal"
+                            ? "Tanggal terlama"
+                            : "Index terkecil"}
+                    </option>
+                  </Select>
+                </FormControl>
+              </SimpleGrid>
+            </Collapse>
           </Box>
 
           <Box display={{ base: "block", lg: "none" }}>

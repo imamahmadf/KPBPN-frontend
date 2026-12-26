@@ -84,6 +84,17 @@ const formatAngka = (value) => {
   return formatVolumeNumber(angka);
 };
 
+const getAverageHasilUjiLabMobil = (uji) => {
+  const values = [uji.hasilAtas, uji.hasilTengah, uji.hasilBawah].map(
+    (value) =>
+      value === null || value === undefined || value === ""
+        ? NaN
+        : Number(value),
+  );
+  if (values.some((value) => !Number.isFinite(value))) return null;
+  return values.reduce((total, value) => total + value, 0) / values.length;
+};
+
 const statusColor = (status) => {
   const value = String(status || "").toUpperCase();
   if (value === "TIBA") return "green";
@@ -213,6 +224,7 @@ function DetailSuratJalan({
   match,
   backTo = "/pengiriman-kpbpn/surat-jalan",
   showExtendedSections = true,
+  showKonfirmasiPenerimaan = showExtendedSections,
   allowEditProduksiAnytime = false,
   showAutoFillProduksi = false,
   showHapusProduksi = false,
@@ -893,13 +905,13 @@ function DetailSuratJalan({
                     <InfoField label="Stasiun Pengumpul Minyak">
                       {data.stasiunPengumpulMinyak?.nama || "-"}
                     </InfoField>
-                    {/* <InfoField label="Asal Minyak">
+                    <InfoField label="Asal Minyak">
                       {data.asalMinyak
                         ? [data.asalMinyak.nomor, data.asalMinyak.asal]
                             .filter(Boolean)
                             .join(" - ") || "-"
                         : "-"}
-                    </InfoField> */}
+                    </InfoField>
                     <InfoField label="Volume">
                       <VolumeMultiSatuan
                         volume={data.volume}
@@ -942,6 +954,18 @@ function DetailSuratJalan({
                             data.transportir.satuanVolume?.satuan || ""
                           }`.trim()
                         : "-"}
+                    </InfoField>
+                    <InfoField label="Panjang (cm)">
+                      {formatAngka(data.transportir?.panjang)}
+                    </InfoField>
+                    <InfoField label="Lebar (cm)">
+                      {formatAngka(data.transportir?.lebar)}
+                    </InfoField>
+                    <InfoField label="Tinggi (cm)">
+                      {formatAngka(data.transportir?.tinggi)}
+                    </InfoField>
+                    <InfoField label="Faktor Tanki">
+                      {formatAngka(data.transportir?.factorTank)}
                     </InfoField>
                     <InfoField label="Nama Supir">
                       {data.supir?.nama || "-"}
@@ -1055,7 +1079,7 @@ function DetailSuratJalan({
                 )}
               </SectionCard>
 
-              {showExtendedSections && (
+              {(showKonfirmasiPenerimaan || showExtendedSections) && (
                 <>
                   <SectionCard title="Konfirmasi Penerimaan">
                     {konfirmasiList.length === 0 ? (
@@ -1086,11 +1110,29 @@ function DetailSuratJalan({
                                   primarySatuan="drum"
                                 />
                               </InfoField>
+                              <InfoField label="Tinggi Cairan (cm)">
+                                {formatAngka(kp.tinggiCairan)}
+                              </InfoField>
+                              <InfoField label="Volume Air">
+                                {formatAngka(kp.volumeAir)}
+                              </InfoField>
+                              <InfoField label="Volume Akhir">
+                                {formatAngka(kp.volumeAkhir)}
+                              </InfoField>
+                              <InfoField label="SG">
+                                {formatAngka(kp.SG)}
+                              </InfoField>
                               <InfoField label="Petugas Penerima (PK)">
                                 {kp.userPK?.nama || "-"}
                               </InfoField>
                               <InfoField label="Petugas Lab">
                                 {kp.userLab?.nama || "-"}
+                              </InfoField>
+                              <InfoField label="Petugas Gouger">
+                                {kp.userGouger?.nama || "-"}
+                              </InfoField>
+                              <InfoField label="Petugas Operator">
+                                {kp.userOperator?.nama || "-"}
                               </InfoField>
                               <InfoField label="API">
                                 {formatAngka(kp.api)}
@@ -1128,8 +1170,117 @@ function DetailSuratJalan({
                         ))}
                       </Stack>
                     )}
+                    {konfirmasiList.length > 0 && (
+                      <Stack spacing={4} mt={4}>
+                        {konfirmasiList.map((kp) => (
+                          <NestedCard key={`uji-lab-mobil-${kp.id}`}>
+                            <Heading size="xs" color="gray.700" mb={3}>
+                              Uji Lab Mobil
+                              {kp.nomor ? ` · Konfirmasi ${kp.nomor}` : ""}
+                            </Heading>
+                            {(kp.ujiLabMobils || []).length === 0 ? (
+                              <EmptyText>
+                                Belum ada data uji lab mobil untuk konfirmasi
+                                ini.
+                              </EmptyText>
+                            ) : (
+                              <Stack spacing={3}>
+                                {[...kp.ujiLabMobils]
+                                  .sort(
+                                    (a, b) =>
+                                      new Date(a.createdAt || 0).getTime() -
+                                      new Date(b.createdAt || 0).getTime(),
+                                  )
+                                  .map((uji, index) => (
+                                    <NestedCard key={uji.id}>
+                                      <Flex
+                                        justify="space-between"
+                                        align="center"
+                                        mb={3}
+                                        gap={2}
+                                        flexWrap="wrap"
+                                      >
+                                        <Text
+                                          fontWeight="semibold"
+                                          color="kpbpn"
+                                          fontSize="sm"
+                                        >
+                                          Uji #{index + 1}
+                                        </Text>
+                                        <Text fontSize="xs" color="gray.500">
+                                          {uji.createdAt
+                                            ? `${formatTanggal(uji.createdAt)} ${formatJam(uji.createdAt)}`
+                                            : "-"}
+                                        </Text>
+                                      </Flex>
+                                      <SimpleGrid
+                                        columns={{ base: 1, sm: 2, lg: 3 }}
+                                        spacing={3}
+                                      >
+                                        <InfoField label="Hasil Atas">
+                                          {formatAngka(uji.hasilAtas)}
+                                        </InfoField>
+                                        <InfoField label="Hasil Tengah">
+                                          {formatAngka(uji.hasilTengah)}
+                                        </InfoField>
+                                        <InfoField label="Hasil Bawah">
+                                          {formatAngka(uji.hasilBawah)}
+                                        </InfoField>
+                                        <InfoField label="Rata-rata Hasil">
+                                          {formatAngka(
+                                            getAverageHasilUjiLabMobil(uji),
+                                          )}
+                                        </InfoField>
+                                        <InfoField label="SG">
+                                          {formatAngka(uji.sg)}
+                                        </InfoField>
+                                        <InfoField label="API">
+                                          {formatAngka(uji.api)}
+                                        </InfoField>
+                                        <InfoField label="Diperbarui">
+                                          {uji.updatedAt
+                                            ? `${formatTanggal(uji.updatedAt)} ${formatJam(uji.updatedAt)}`
+                                            : "-"}
+                                        </InfoField>
+                                      </SimpleGrid>
+                                      <SimpleGrid
+                                        columns={{ base: 1, sm: 3 }}
+                                        spacing={3}
+                                        mt={3}
+                                      >
+                                        {[
+                                          ["Foto Hasil Atas", uji.fotoAtas],
+                                          [
+                                            "Foto Hasil Tengah",
+                                            uji.fotoTengah,
+                                          ],
+                                          [
+                                            "Foto Hasil Bawah",
+                                            uji.fotoBawah,
+                                          ],
+                                        ].map(([label, foto]) => (
+                                          <InfoField key={label} label={label}>
+                                            <FotoThumb
+                                              src={foto}
+                                              alt={label}
+                                              title={label}
+                                              onOpen={openPreviewFoto}
+                                            />
+                                          </InfoField>
+                                        ))}
+                                      </SimpleGrid>
+                                    </NestedCard>
+                                  ))}
+                              </Stack>
+                            )}
+                          </NestedCard>
+                        ))}
+                      </Stack>
+                    )}
                   </SectionCard>
 
+                  {showExtendedSections && (
+                    <>
                   <SectionCard title="Pengisian Tanki">
                     {pengisianList.length === 0 ? (
                       <EmptyText>
@@ -1475,6 +1626,8 @@ function DetailSuratJalan({
                       )}
                     </SectionCard>
                   </SimpleGrid>
+                    </>
+                  )}
                 </>
               )}
             </Stack>

@@ -43,6 +43,14 @@ import {
   Badge,
 } from "@chakra-ui/react";
 import {
+  Chart as ChartJS,
+  CategoryScale,
+  LinearScale,
+  BarElement,
+  Tooltip,
+} from "chart.js";
+import { Bar } from "react-chartjs-2";
+import {
   BsChevronDown,
   BsChevronUp,
   BsPencil,
@@ -56,10 +64,13 @@ import {
 } from "../../lib/volumeSatuan";
 import "../../Style/pagination.css";
 
+ChartJS.register(CategoryScale, LinearScale, BarElement, Tooltip);
+
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
 const SATUAN = "barrel";
 const TABLE_COL_SPAN = 17;
 const EXPAND_COL_SPAN = 14;
+const LIVE_VOLUME_REFRESH_INTERVAL = 60000;
 
 const roundBarrel = (value) =>
   Math.round((Number(value) + Number.EPSILON) * 1000) / 1000;
@@ -221,6 +232,21 @@ const formatAngka = (value) => {
 const formatBarrel = (volume) => {
   if (volume === null || volume === undefined || volume === "") return "-";
   return `${formatVolumeNumber(volume)} ${SATUAN}`;
+};
+
+const getCapacityBarrel = (tanki) => {
+  if (
+    tanki?.kapasitas === null ||
+    tanki?.kapasitas === undefined ||
+    tanki.kapasitas === ""
+  ) {
+    return null;
+  }
+  const converted = convertVolumeToAllUnits(
+    tanki.kapasitas,
+    tanki.satuanVolume?.satuan,
+  );
+  return converted ? roundBarrel(converted.barrel) : null;
 };
 
 const getMasukBsnw = (item) => {
@@ -601,6 +627,9 @@ const StokOpname = () => {
 
   const [dataStok, setDataStok] = useState([]);
   const [dataTanki, setDataTanki] = useState([]);
+  const [liveVolumeData, setLiveVolumeData] = useState([]);
+  const [liveVolumeUpdatedAt, setLiveVolumeUpdatedAt] = useState(null);
+  const [liveVolumeError, setLiveVolumeError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [expandedKeys, setExpandedKeys] = useState([]);
   const [editingItem, setEditingItem] = useState(null);
@@ -1370,7 +1399,174 @@ const StokOpname = () => {
     fetchDataStokOpname();
   }, [page, limit, tanggalAwal, tanggalAkhir, tangkiFilterId]);
 
+  useEffect(() => {
+    if (!dataTanki.length) return undefined;
+
+    let isActive = true;
+    const fetchLatestVolume = async () => {
+      try {
+        const res = await axios.get(`${API_BASE}/stock-opname/get`, {
+          params: { page: 0, limit: dataTanki.length },
+        });
+        if (!isActive) return;
+
+        const latestByTanki = new Map();
+        for (const item of res.data.result || []) {
+          if (!latestByTanki.has(item.tankiId)) {
+            latestByTanki.set(item.tankiId, item);
+          }
+        }
+
+        setLiveVolumeData(
+          dataTanki.map((tanki) => {
+            const latest = latestByTanki.get(tanki.id);
+            const volumeBersih = latest?.volumeBersih;
+            return {
+              tankiId: tanki.id,
+              kode: tanki.kode,
+              volumeBersih:
+                volumeBersih !== null &&
+                volumeBersih !== undefined &&
+                volumeBersih !== "" &&
+                Number.isFinite(Number(volumeBersih))
+                  ? Number(volumeBersih)
+                  : null,
+              volumeAir:
+                latest?.volumeAir !== null &&
+                latest?.volumeAir !== undefined &&
+                latest?.volumeAir !== "" &&
+                Number.isFinite(Number(latest?.volumeAir))
+                  ? Number(latest.volumeAir)
+                  : null,
+              kapasitasBarrel: getCapacityBarrel(tanki),
+            };
+          }),
+        );
+        setLiveVolumeUpdatedAt(new Date());
+        setLiveVolumeError("");
+      } catch (err) {
+        if (!isActive) return;
+        console.error("Gagal memperbarui grafik volume minyak:", err);
+        setLiveVolumeError(
+          err.response?.data?.error || err.message || "Terjadi kesalahan",
+        );
+      }
+    };
+
+    fetchLatestVolume();
+    const intervalId = window.setInterval(
+      fetchLatestVolume,
+      LIVE_VOLUME_REFRESH_INTERVAL,
+    );
+
+    return () => {
+      isActive = false;
+      window.clearInterval(intervalId);
+    };
+  }, [dataTanki]);
+
   const groupedStok = useMemo(() => groupStokByTanggal(dataStok), [dataStok]);
+  const liveVolumeChartData = useMemo(
+    () => ({
+      labels: liveVolumeData.map(
+        (item) => item.kode || `Tanki #${item.tankiId}`,
+      ),
+      datasets: [
+        {
+          label: "Volume minyak bersih",
+          data: liveVolumeData.map((item) => item.volumeBersih),
+          backgroundColor: "rgba(56, 161, 105, 0.75)",
+          borderColor: "#2f855a",
+          borderWidth: 1,
+          borderRadius: 4,
+          stack: "kapasitas",
+        },
+        {
+          label: "Volume air",
+          data: liveVolumeData.map((item) => item.volumeAir),
+          backgroundColor: "rgba(66, 153, 225, 0.75)",
+          borderColor: "#3182ce",
+          borderWidth: 1,
+          borderRadius: 4,
+          stack: "kapasitas",
+        },
+        {
+          label: "Sisa kapasitas",
+          data: liveVolumeData.map((item) =>
+            item.volumeBersih === null ||
+            item.volumeAir === null ||
+            item.kapasitasBarrel === null
+              ? null
+              : Math.max(
+                  item.kapasitasBarrel -
+                    item.volumeBersih -
+                    item.volumeAir,
+                  0,
+                ),
+          ),
+          backgroundColor: "rgba(113, 128, 150, 0.45)",
+          borderColor: "#718096",
+          borderWidth: 1,
+          borderRadius: 4,
+          stack: "kapasitas",
+        },
+      ],
+    }),
+    [liveVolumeData],
+  );
+  const liveVolumeChartOptions = useMemo(
+    () => ({
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: true, position: "top" },
+        tooltip: {
+          callbacks: {
+            label: (context) => {
+              const item = liveVolumeData[context.dataIndex];
+              if (context.datasetIndex === 0) {
+                return `Volume minyak bersih: ${formatBarrel(item.volumeBersih)}`;
+              }
+              if (context.datasetIndex === 1) {
+                return `Volume air: ${formatBarrel(item.volumeAir)}`;
+              }
+              return `Sisa kapasitas: ${formatBarrel(
+                item.kapasitasBarrel === null ||
+                  item.volumeBersih === null ||
+                  item.volumeAir === null
+                  ? null
+                  : Math.max(
+                      item.kapasitasBarrel -
+                        item.volumeBersih -
+                        item.volumeAir,
+                      0,
+                    ),
+              )}`;
+            },
+            afterBody: (items) => {
+              const item = liveVolumeData[items[0]?.dataIndex];
+              return item
+                ? `Kapasitas penuh: ${formatBarrel(item.kapasitasBarrel)}`
+                : "";
+            },
+          },
+        },
+      },
+      scales: {
+        x: {
+          stacked: true,
+          grid: { display: false },
+        },
+        y: {
+          beginAtZero: true,
+          stacked: true,
+          title: { display: true, text: "Volume (barrel)" },
+          ticks: { callback: (value) => formatAngka(value) },
+        },
+      },
+    }),
+    [liveVolumeData],
+  );
 
   const renderTotalHari = (group, compact = false) => (
     <HStack
@@ -1473,6 +1669,71 @@ const StokOpname = () => {
               </Button>
             </HStack>
           </Flex>
+
+          <Box
+            mb={6}
+            p={{ base: 4, md: 5 }}
+            bg="white"
+            border="1px solid"
+            borderColor="gray.200"
+            borderRadius="lg"
+            boxShadow="sm"
+          >
+            <Flex
+              direction={{ base: "column", sm: "row" }}
+              align={{ base: "start", sm: "center" }}
+              justify="space-between"
+              gap={2}
+              mb={4}
+            >
+              <Box>
+                <Heading size="md" color="kpbpn">
+                  Stok Opname, Volume Air, dan Kapasitas Tanki
+                </Heading>
+                <Text fontSize="sm" color="gray.500" mt={1}>
+                  Volume minyak dan air terbaru dibanding kapasitas penuh ·
+                  diperbarui otomatis setiap menit
+                </Text>
+              </Box>
+              <Text
+                fontSize="sm"
+                color={liveVolumeError ? "red.600" : "gray.500"}
+              >
+                {liveVolumeError
+                  ? `Gagal memperbarui: ${liveVolumeError}`
+                  : liveVolumeUpdatedAt
+                    ? `Diperbarui ${liveVolumeUpdatedAt.toLocaleTimeString(
+                         "id-ID",
+                         {
+                           hour: "2-digit",
+                           minute: "2-digit",
+                           second: "2-digit",
+                         },
+                       )}`
+                    : "Memuat data volume..."}
+              </Text>
+            </Flex>
+            {liveVolumeData.length ? (
+              <Box h={{ base: "260px", md: "320px" }}>
+                <Bar
+                  data={liveVolumeChartData}
+                  options={liveVolumeChartOptions}
+                />
+              </Box>
+            ) : (
+              <Flex
+                h="220px"
+                align="center"
+                justify="center"
+                bg="gray.50"
+                borderRadius="md"
+              >
+                <Text fontSize="sm" color="gray.500" textAlign="center" px={4}>
+                  Belum ada data tanki untuk ditampilkan.
+                </Text>
+              </Flex>
+            )}
+          </Box>
 
           <HStack
             spacing={4}

@@ -39,10 +39,35 @@ import {
 import { useSelector } from "react-redux";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 import VolumeMultiSatuan from "../../Componets/VolumeMultiSatuan";
-import { normalizeSatuan } from "../../lib/volumeSatuan";
+import {
+  convertVolumeBetweenSatuan,
+  normalizeSatuan,
+} from "../../lib/volumeSatuan";
 import { userRedux } from "../../Redux/Reducers/auth";
 
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
+
+const nonNegativeMeasurementSchema = (label) =>
+  Yup.number()
+    .transform((value, originalValue) =>
+      originalValue === "" || originalValue === null ? null : value,
+    )
+    .typeError(`${label} harus angka`)
+    .required(`${label} wajib diisi`)
+    .min(0, `${label} tidak boleh negatif`);
+
+const measurementEndSchema = (label, startField) =>
+  nonNegativeMeasurementSchema(label).test(
+    "not-before-start",
+    `${label} tidak boleh lebih kecil dari pengukuran awal`,
+    function (value) {
+      const start = Number(this.parent[startField]);
+      if (value === undefined || value === null || Number.isNaN(start)) {
+        return true;
+      }
+      return value >= start;
+    },
+  );
 
 const pengisianSchema = Yup.object({
   tanggal: Yup.string().required("Tanggal wajib diisi"),
@@ -58,6 +83,10 @@ const pengisianSchema = Yup.object({
     .typeError("Net harus angka")
     .required("Net wajib diisi")
     .min(0, "Net tidak boleh negatif"),
+  cairanAwal: nonNegativeMeasurementSchema("Cairan awal"),
+  airAwal: nonNegativeMeasurementSchema("Air awal"),
+  cairanAkhir: measurementEndSchema("Cairan akhir", "cairanAwal"),
+  airAkhir: measurementEndSchema("Air akhir", "airAwal"),
   penampilanVisual: Yup.string().required("Penampilan visual wajib diisi"),
   warna: Yup.string().required("Warna wajib diisi"),
   kandunganAir: Yup.number()
@@ -104,6 +133,10 @@ const initialValues = {
 
   gross: "",
   net: "",
+  cairanAwal: "",
+  airAwal: "",
+  cairanAkhir: "",
+  airAkhir: "",
   penampilanVisual: "",
   warna: "",
   kandunganAir: "",
@@ -129,6 +162,40 @@ const hitungNet = (gross, kandunganAir) => {
   if (Number.isNaN(nilaiGross) || Number.isNaN(nilaiKandunganAir)) return "";
   return nilaiGross - nilaiKandunganAir;
 };
+
+const hitungVolumeDariPengukuran = (awal, akhir, tanki, satuan) => {
+  if (awal === "" || akhir === "") return "";
+
+  const tinggiAwal = Number(awal);
+  const tinggiAkhir = Number(akhir);
+  const panjang = Number(tanki?.panjang);
+  const lebar = Number(tanki?.lebar);
+  if (
+    !Number.isFinite(tinggiAwal) ||
+    !Number.isFinite(tinggiAkhir) ||
+    tinggiAkhir < tinggiAwal ||
+    !Number.isFinite(panjang) ||
+    panjang <= 0 ||
+    !Number.isFinite(lebar) ||
+    lebar <= 0
+  ) {
+    return "";
+  }
+
+  const volumeLiter = ((tinggiAkhir - tinggiAwal) * panjang * lebar) / 1000;
+  const volumeSatuan = convertVolumeBetweenSatuan(
+    volumeLiter,
+    "liter",
+    satuan,
+  );
+  return volumeSatuan === null ? "" : String(Math.round(volumeSatuan));
+};
+
+const hasTankiDimensi = (tanki) =>
+  Number.isFinite(Number(tanki?.panjang)) &&
+  Number(tanki?.panjang) > 0 &&
+  Number.isFinite(Number(tanki?.lebar)) &&
+  Number(tanki?.lebar) > 0;
 
 const formatAngka = (value) => {
   if (value === null || value === undefined || value === "") return "-";
@@ -248,6 +315,12 @@ const TambahPengisianTanki = () => {
 
         gross,
         net: gross - kandunganAir,
+        cairanAwal:
+          values.cairanAwal === "" ? null : Number(values.cairanAwal),
+        airAwal: values.airAwal === "" ? null : Number(values.airAwal),
+        cairanAkhir:
+          values.cairanAkhir === "" ? null : Number(values.cairanAkhir),
+        airAkhir: values.airAkhir === "" ? null : Number(values.airAkhir),
         penampilanVisual: values.penampilanVisual,
         warna: values.warna,
         kandunganAir,
@@ -365,6 +438,39 @@ const TambahPengisianTanki = () => {
                 setFieldTouched,
               }) => {
                 const literSatuanId = getLiterSatuanId(dataSatuanVolume);
+                const updateCalculatedVolumes = (nextValues) => {
+                  const tanki = dataTanki.find(
+                    (item) => String(item.id) === String(nextValues.tangkiId),
+                  );
+                  const satuanVolume =
+                    dataSatuanVolume.find(
+                      (item) =>
+                        String(item.id) === String(nextValues.satuanVolumeId),
+                    )?.satuan || "liter";
+                  const gross = hitungVolumeDariPengukuran(
+                    nextValues.cairanAwal,
+                    nextValues.cairanAkhir,
+                    tanki,
+                    satuanVolume,
+                  );
+                  const kandunganAir = hitungVolumeDariPengukuran(
+                    nextValues.airAwal,
+                    nextValues.airAkhir,
+                    tanki,
+                    satuanVolume,
+                  );
+                  setFieldValue("gross", gross);
+                  setFieldValue("kandunganAir", kandunganAir);
+                  setFieldValue("net", hitungNet(gross, kandunganAir));
+                };
+                const handleMeasurementChange = (event) => {
+                  const { name, value } = event.target;
+                  handleChange(event);
+                  updateCalculatedVolumes({ ...values, [name]: value });
+                };
+                const selectedTanki = dataTanki.find(
+                  (item) => String(item.id) === String(values.tangkiId),
+                );
                 const selectedKonfirmasi = dataKonfirmasi.filter((item) =>
                   values.ids.includes(String(item.id)),
                 );
@@ -381,6 +487,11 @@ const TambahPengisianTanki = () => {
                   setFieldValue("ids", nextIds);
                   if (literSatuanId) {
                     setFieldValue("satuanVolumeId", literSatuanId);
+                    updateCalculatedVolumes({
+                      ...values,
+                      ids: nextIds,
+                      satuanVolumeId: literSatuanId,
+                    });
                   }
                 };
                 const toggleSemua = (checked) => {
@@ -429,7 +540,13 @@ const TambahPengisianTanki = () => {
                           name="tangkiId"
                           placeholder="Pilih tangki"
                           value={values.tangkiId}
-                          onChange={handleChange}
+                          onChange={(event) => {
+                            handleChange(event);
+                            updateCalculatedVolumes({
+                              ...values,
+                              tangkiId: event.target.value,
+                            });
+                          }}
                           onBlur={handleBlur}
                         >
                           {dataTanki.map((item) => (
@@ -440,22 +557,82 @@ const TambahPengisianTanki = () => {
                         </Select>
                         <FormErrorMessage>{errors.tangkiId}</FormErrorMessage>
                       </FormControl>
+                    </SimpleGrid>
 
+                    <Box>
+                      <Heading size="sm" mb={1}>
+                        Pengukuran Cairan dan Air
+                      </Heading>
+                      <Text fontSize="sm" color="gray.500" mt={0} mb={3}>
+                        Masukkan nilai awal dan akhir untuk menghitung volume
+                        secara otomatis.
+                      </Text>
+                      <SimpleGrid
+                        columns={{ base: 1, sm: 2 }}
+                        spacing={{ base: 3, md: 4 }}
+                      >
+                        {[
+                          ["cairanAwal", "Tinggi Cairan Awal (cm)"],
+                          ["airAwal", "Tinggi Air Awal (cm)"],
+                          ["cairanAkhir", "Tinggi Cairan Akhir (cm)"],
+                          ["airAkhir", "Tinggi Air Akhir (cm)"],
+                        ].map(([name, label]) => (
+                          <FormControl
+                            key={name}
+                            isInvalid={touched[name] && errors[name]}
+                          >
+                            <FormLabel>{label}</FormLabel>
+                            <Input
+                              name={name}
+                              type="number"
+                              min="0"
+                              step="0.001"
+                              value={values[name]}
+                              onChange={handleMeasurementChange}
+                              onBlur={handleBlur}
+                            />
+                            <FormErrorMessage>
+                              {errors[name]}
+                            </FormErrorMessage>
+                          </FormControl>
+                        ))}
+                      </SimpleGrid>
+                      {values.tangkiId &&
+                        !hasTankiDimensi(selectedTanki) && (
+                          <Text fontSize="xs" color="orange.600" mt={2}>
+                            Tanki ini belum memiliki panjang dan lebar, jadi
+                            volume otomatis tidak dapat dihitung.
+                          </Text>
+                        )}
+                    </Box>
+
+                    <SimpleGrid
+                      columns={{ base: 1, sm: 2 }}
+                      spacing={{ base: 3, md: 4 }}
+                    >
                       <FormControl isInvalid={touched.gross && errors.gross}>
                         <FormLabel>Gross</FormLabel>
                         <Input
                           name="gross"
                           type="number"
                           value={values.gross}
-                          onChange={(e) => {
-                            handleChange(e);
+                          onChange={(event) => {
+                            handleChange(event);
                             setFieldValue(
                               "net",
-                              hitungNet(e.target.value, values.kandunganAir),
+                              hitungNet(
+                                event.target.value,
+                                values.kandunganAir,
+                              ),
                             );
                           }}
                           onBlur={handleBlur}
                         />
+                        <FormHelperText>
+                          Otomatis dari tinggi × panjang × lebar ÷ 1.000
+                          (liter), lalu dikonversi ke satuan volume; bisa
+                          disesuaikan manual.
+                        </FormHelperText>
                         <FormErrorMessage>{errors.gross}</FormErrorMessage>
                       </FormControl>
 
@@ -467,15 +644,20 @@ const TambahPengisianTanki = () => {
                           name="kandunganAir"
                           type="number"
                           value={values.kandunganAir}
-                          onChange={(e) => {
-                            handleChange(e);
+                          onChange={(event) => {
+                            handleChange(event);
                             setFieldValue(
                               "net",
-                              hitungNet(values.gross, e.target.value),
+                              hitungNet(values.gross, event.target.value),
                             );
                           }}
                           onBlur={handleBlur}
                         />
+                        <FormHelperText>
+                          Otomatis dari tinggi × panjang × lebar ÷ 1.000
+                          (liter), lalu dikonversi ke satuan volume; bisa
+                          disesuaikan manual.
+                        </FormHelperText>
                         <FormErrorMessage>
                           {errors.kandunganAir}
                         </FormErrorMessage>
@@ -506,7 +688,13 @@ const TambahPengisianTanki = () => {
                           name="satuanVolumeId"
                           placeholder="Pilih satuan volume"
                           value={values.satuanVolumeId}
-                          onChange={handleChange}
+                          onChange={(event) => {
+                            handleChange(event);
+                            updateCalculatedVolumes({
+                              ...values,
+                              satuanVolumeId: event.target.value,
+                            });
+                          }}
                           onBlur={handleBlur}
                         >
                           {dataSatuanVolume.map((item) => (
