@@ -104,6 +104,8 @@ const menuData = [
       { label: "Pengisian Tanki", path: "/tanki-kpbpn/pengisian" },
       { label: "Tambah Pengisian", path: "/tanki-kpbpn/tambah-pengisian" },
       { label: "Daftar Tanki", path: "/tanki-kpbpn/daftar-tanki" },
+      { label: "Stok Opname", path: "/tanki-kpbpn/stok-opname" },
+      { label: "Volume Tanki", path: "/tanki-kpbpn/volume-tanki" },
       { label: "Riwayat Tanki", path: "/tanki-kpbpn/riwayat" },
     ],
   },
@@ -192,7 +194,7 @@ function NavbarKPBPN() {
 
     // Disconnect event
     socket.on("disconnect", () => {
-      console.log("❌ Socket.io disconnected");
+      console.log("❌ Socket.io disconnecte d");
     });
 
     // Cleanup

@@ -20,6 +20,7 @@ import DeveloperProfile from "./pages/DeveloperProfile.jsx";
 import verifikasi from "./pages/Verifikasi.jsx";
 import Unauthorized from "./pages/Unauthorized.jsx";
 import DaftarMitra from "./pages/MitraKPBPN/DaftarMitra.jsx";
+import AntrianMobil from "./pages/PengirimanAdminKPBPN/AntrianMobil.jsx";
 import SuratJalan from "./pages/PengirimanAdminKPBPN/SuratJalan.jsx";
 import KonfirmasiPenerimaan from "./pages/PengirimanAdminKPBPN/KonfirmasiPenerimaan.jsx";
 import UjiLabMobil from "./pages/PengirimanAdminKPBPN/UjiLabMobil.jsx";
@@ -32,6 +33,7 @@ import DaftarTanki from "./pages/Tanki/DaftarTanki.jsx";
 import AdminDashborad from "./pages/Dashboard/AdminDashborad.jsx";
 import TemplateKPBPN from "./pages/TemplateKPBPN/TemplateKPBPN.jsx";
 import StokOpname from "./pages/Tanki/StokOpname";
+import VolumeTanki from "./pages/Tanki/VolumeTanki";
 import UjiLabK3S from "./pages/Tanki/UjiLabK3S.jsx";
 import AdminSumurMinyak from "./pages/Admin/AdminSumurMinyak.jsx";
 import ProduksiSumur from "./pages/Admin/ProduksiSumur.jsx";
@@ -135,6 +137,13 @@ function App() {
           />
 
           <ProtectedRoute
+            component={AntrianMobil}
+            path="/pengiriman-kpbpn/antrian-mobil"
+            exact
+            roleRoute={[1, 2, 5]}
+          />
+
+          <ProtectedRoute
             component={SuratJalan}
             path="/pengiriman-kpbpn/surat-jalan"
             exact
@@ -220,6 +229,13 @@ function App() {
           <ProtectedRoute
             component={StokOpname}
             path="/tanki-kpbpn/stok-opname"
+            exact
+            roleRoute={[1, 2]}
+          />
+
+          <ProtectedRoute
+            component={VolumeTanki}
+            path="/tanki-kpbpn/volume-tanki"
             exact
             roleRoute={[1, 2]}
           />

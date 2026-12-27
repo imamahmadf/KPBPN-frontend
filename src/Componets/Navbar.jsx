@@ -216,6 +216,7 @@ const menuData = [
       ROLE_KPBPN.PETUGAS_KEAMANAN,
     ],
     items: [
+      { label: "Antrian Mobil", path: "/pengiriman-kpbpn/antrian-mobil" },
       { label: "Surat Jalan", path: "/pengiriman-kpbpn/surat-jalan" },
       {
         label: "Konfirmasi Penerimaan",
@@ -246,6 +247,7 @@ const menuData = [
       { label: "Uji Lab K3S", path: "/tanki-kpbpn/uji-lab" },
       { label: "BA Bongkar", path: "/tanki-kpbpn/ba-bongkar" },
       { label: "Stok Opname", path: "/tanki-kpbpn/stok-opname" },
+      { label: "Volume Tanki", path: "/tanki-kpbpn/volume-tanki" },
       { label: "Riwayat Tanki", path: "/tanki-kpbpn/riwayat" },
       // { label: "Tambah Pengisian", path: "/tanki-kpbpn/tambah-pengisian" },
      
