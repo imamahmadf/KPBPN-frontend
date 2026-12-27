@@ -67,6 +67,13 @@ const getTodayInputDate = () => {
   return `${today.getFullYear()}-${month}-${day}`;
 };
 
+const getNowInputTime = () => {
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, "0");
+  const minutes = String(now.getMinutes()).padStart(2, "0");
+  return `${hours}:${minutes}`;
+};
+
 const getMeasurementTime = (record) => {
   if (!record?.tanggal) return null;
   const date = String(record.tanggal).slice(0, 10);
@@ -104,11 +111,13 @@ const VolumeTanki = () => {
   const [updatedAt, setUpdatedAt] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
   const [tanggal, setTanggal] = useState(getTodayInputDate);
+  const [jam, setJam] = useState(getNowInputTime);
   const volumeRequestId = useRef(0);
 
   const fetchVolumeData = useCallback(async (
     tankiList = dataTanki,
     tanggalTerpilih = tanggal,
+    jamTerpilih = jam,
   ) => {
     const requestId = ++volumeRequestId.current;
     if (!tankiList.length) {
@@ -123,6 +132,7 @@ const VolumeTanki = () => {
         params: {
           startDate: tanggalTerpilih,
           endDate: tanggalTerpilih,
+          endTime: jamTerpilih,
         },
       });
       if (requestId !== volumeRequestId.current) return;
@@ -191,6 +201,8 @@ const VolumeTanki = () => {
             volumeMinyakTerukur,
             penguranganVolume,
             volumeAir,
+            heightAir,
+            heightMinyak,
             kapasitasBarrel,
             sisaKapasitas,
             measurementSource:
@@ -214,7 +226,7 @@ const VolumeTanki = () => {
     } finally {
       if (requestId === volumeRequestId.current) setIsLoading(false);
     }
-  }, [dataTanki, tanggal]);
+  }, [dataTanki, tanggal, jam]);
 
   useEffect(() => {
     let active = true;
@@ -248,36 +260,36 @@ const VolumeTanki = () => {
 
   useEffect(() => {
     if (!dataTanki.length) return;
-    fetchVolumeData(dataTanki, tanggal);
-  }, [dataTanki, tanggal, fetchVolumeData]);
+    fetchVolumeData(dataTanki, tanggal, jam);
+  }, [dataTanki, tanggal, jam, fetchVolumeData]);
 
   useEffect(() => {
     if (!dataTanki.length) return undefined;
     const intervalId = window.setInterval(
-      () => fetchVolumeData(dataTanki, tanggal),
+      () => fetchVolumeData(dataTanki, tanggal, jam),
       REFRESH_INTERVAL,
     );
     return () => window.clearInterval(intervalId);
-  }, [dataTanki, tanggal, fetchVolumeData]);
+  }, [dataTanki, tanggal, jam, fetchVolumeData]);
 
   const chartData = useMemo(
     () => ({
       labels: volumeData.map((item) => item.kode),
       datasets: [
         {
-          label: "Minyak tersedia (setelah BA)",
-          data: volumeData.map((item) => item.volumeMinyak),
-          backgroundColor: "rgba(56, 161, 105, 0.75)",
-          borderColor: "#2f855a",
+          label: "Volume air",
+          data: volumeData.map((item) => item.volumeAir),
+          backgroundColor: "rgba(66, 153, 225, 0.75)",
+          borderColor: "#3182ce",
           borderWidth: 1,
           borderRadius: 4,
           stack: "kapasitas",
         },
         {
-          label: "Volume air",
-          data: volumeData.map((item) => item.volumeAir),
-          backgroundColor: "rgba(66, 153, 225, 0.75)",
-          borderColor: "#3182ce",
+          label: "Minyak tersedia (setelah BA)",
+          data: volumeData.map((item) => item.volumeMinyak),
+          backgroundColor: "rgba(56, 161, 105, 0.75)",
+          borderColor: "#2f855a",
           borderWidth: 1,
           borderRadius: 4,
           stack: "kapasitas",
@@ -317,10 +329,10 @@ const VolumeTanki = () => {
               const item = volumeData[context.dataIndex];
               if (!item) return "";
               if (context.datasetIndex === 0) {
-                return `Minyak tersedia (setelah BA): ${formatBarrel(item.volumeMinyak)}`;
+                return `Volume air: ${formatBarrel(item.volumeAir)}`;
               }
               if (context.datasetIndex === 1) {
-                return `Volume air: ${formatBarrel(item.volumeAir)}`;
+                return `Minyak tersedia (setelah BA): ${formatBarrel(item.volumeMinyak)}`;
               }
               if (context.datasetIndex === 2) {
                 return `Sisa kapasitas: ${formatBarrel(item.sisaKapasitas)}`;
@@ -398,7 +410,7 @@ const VolumeTanki = () => {
             </Text>
           </Flex>
 
-          <SimpleGrid columns={1} spacing={4} mb={6}>
+          <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={4} mb={6}>
             <FormControl>
               <FormLabel fontSize="sm" fontWeight="medium">Tanggal</FormLabel>
               <Input
@@ -408,6 +420,19 @@ const VolumeTanki = () => {
                 value={tanggal}
                 onChange={(event) => {
                   setTanggal(event.target.value || getTodayInputDate());
+                  setIsLoading(true);
+                }}
+              />
+            </FormControl>
+            <FormControl>
+              <FormLabel fontSize="sm" fontWeight="medium">Jam</FormLabel>
+              <Input
+                bgColor="terang"
+                height="50px"
+                type="time"
+                value={jam}
+                onChange={(event) => {
+                  setJam(event.target.value || getNowInputTime());
                   setIsLoading(true);
                 }}
               />
@@ -441,6 +466,14 @@ const VolumeTanki = () => {
                     <Heading size="sm" color="kpbpn" mb={3}>
                       {item.kode}
                     </Heading>
+                    <Text fontSize="sm">
+                      Tinggi air:{" "}
+                      <strong>
+                        {item.heightAir === null || item.heightAir === undefined
+                          ? "-"
+                          : formatVolumeNumber(item.heightAir)}
+                      </strong>
+                    </Text>
                     <Text fontSize="sm">
                       Minyak tersedia:{" "}
                       <strong>{formatBarrel(item.volumeMinyak)}</strong>

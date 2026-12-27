@@ -56,6 +56,8 @@ const isDocxFile = (value) =>
   value.type ===
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
+const MAX_TEMPLATE_SIZE = 20 * 1024 * 1024;
+
 const getTemplateSchema = (isEdit) =>
   Yup.object({
     nama: Yup.string().required("Nama template wajib diisi"),
@@ -74,6 +76,11 @@ const getTemplateSchema = (isEdit) =>
         "fileType",
         "Format file tidak valid. Harap unggah file .docx",
         isDocxFile,
+      )
+      .test(
+        "fileSize",
+        "Ukuran file terlalu besar. Maksimal 20 MB",
+        (value) => !value || value.size <= MAX_TEMPLATE_SIZE,
       ),
   });
 
@@ -209,7 +216,10 @@ const TemplateKPBPN = () => {
       toast({
         title: "Gagal menyimpan",
         description:
-          error.response?.data?.message || "Terjadi kesalahan saat menyimpan template",
+          error.response?.status === 413
+            ? "Ukuran file terlalu besar. Maksimal 20 MB"
+            : error.response?.data?.message ||
+              "Terjadi kesalahan saat menyimpan template",
         status: "error",
         duration: 4000,
         isClosable: true,
