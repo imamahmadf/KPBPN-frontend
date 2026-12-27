@@ -1,10 +1,13 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import {
   Box,
   Container,
   Flex,
+  FormControl,
+  FormLabel,
   Heading,
+  Input,
   SimpleGrid,
   Spacer,
   Text,
@@ -57,6 +60,13 @@ const parseMeasurement = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const getTodayInputDate = () => {
+  const today = new Date();
+  const month = String(today.getMonth() + 1).padStart(2, "0");
+  const day = String(today.getDate()).padStart(2, "0");
+  return `${today.getFullYear()}-${month}-${day}`;
+};
+
 const getMeasurementTime = (record) => {
   if (!record?.tanggal) return null;
   const date = String(record.tanggal).slice(0, 10);
@@ -93,8 +103,14 @@ const VolumeTanki = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState(null);
   const [errorMessage, setErrorMessage] = useState("");
+  const [tanggal, setTanggal] = useState(getTodayInputDate);
+  const volumeRequestId = useRef(0);
 
-  const fetchVolumeData = async (tankiList = dataTanki) => {
+  const fetchVolumeData = useCallback(async (
+    tankiList = dataTanki,
+    tanggalTerpilih = tanggal,
+  ) => {
+    const requestId = ++volumeRequestId.current;
     if (!tankiList.length) {
       setVolumeData([]);
       setUpdatedAt(new Date());
@@ -103,7 +119,13 @@ const VolumeTanki = () => {
     }
 
     try {
-      const res = await axios.get(`${API_BASE}/tanki/get/volume-terbaru`);
+      const res = await axios.get(`${API_BASE}/tanki/get/volume-terbaru`, {
+        params: {
+          startDate: tanggalTerpilih,
+          endDate: tanggalTerpilih,
+        },
+      });
+      if (requestId !== volumeRequestId.current) return;
       const latestByTanki = new Map(
         (res.data.result || []).map((item) => [item.tankiId, item]),
       );
@@ -136,18 +158,38 @@ const VolumeTanki = () => {
               : Number(heightMinyak) - Number(heightAir);
           const volumeMinyak = calcVolumeBarrel(tinggiMinyakBersih, tanki);
           const volumeAir = calcVolumeBarrel(heightAir, tanki);
+          const baBongkar = (measurements?.baBongkar || []).filter(
+            (item) =>
+              selectedTime &&
+              String(item.tanggal || "").slice(0, 10) >=
+                selectedTime.slice(0, 10),
+          );
+          const volumeMinyakTerukur = volumeMinyak;
+          const penguranganVolume = baBongkar.reduce(
+            (total, item) => total + (parseMeasurement(item.volume) || 0),
+            0,
+          );
+          const volumeMinyakTersisa =
+            volumeMinyakTerukur === null
+              ? null
+              : Math.max(volumeMinyakTerukur - penguranganVolume, 0);
           const kapasitasBarrel = getCapacityBarrel(tanki);
           const sisaKapasitas =
-            volumeMinyak === null ||
+            volumeMinyakTersisa === null ||
             volumeAir === null ||
             kapasitasBarrel === null
               ? null
-              : Math.max(kapasitasBarrel - volumeMinyak - volumeAir, 0);
+              : Math.max(
+                  kapasitasBarrel - volumeMinyakTersisa - volumeAir,
+                  0,
+                );
 
           return {
             tankiId: tanki.id,
             kode: tanki.kode || `Tanki #${tanki.id}`,
-            volumeMinyak,
+            volumeMinyak: volumeMinyakTersisa,
+            volumeMinyakTerukur,
+            penguranganVolume,
             volumeAir,
             kapasitasBarrel,
             sisaKapasitas,
@@ -161,16 +203,18 @@ const VolumeTanki = () => {
           };
         }),
       );
+      if (requestId !== volumeRequestId.current) return;
       setUpdatedAt(new Date());
       setErrorMessage("");
     } catch (error) {
+      if (requestId !== volumeRequestId.current) return;
       setErrorMessage(
         error.response?.data?.error || error.message || "Terjadi kesalahan",
       );
     } finally {
-      setIsLoading(false);
+      if (requestId === volumeRequestId.current) setIsLoading(false);
     }
-  };
+  }, [dataTanki, tanggal]);
 
   useEffect(() => {
     let active = true;
@@ -181,7 +225,11 @@ const VolumeTanki = () => {
         if (!active) return;
         const tankiList = res.data.result || [];
         setDataTanki(tankiList);
-        await fetchVolumeData(tankiList);
+        if (!tankiList.length) {
+          setVolumeData([]);
+          setUpdatedAt(new Date());
+          setIsLoading(false);
+        }
       } catch (error) {
         if (!active) return;
         setErrorMessage(
@@ -194,24 +242,30 @@ const VolumeTanki = () => {
     loadTanki();
     return () => {
       active = false;
+      volumeRequestId.current += 1;
     };
   }, []);
 
   useEffect(() => {
+    if (!dataTanki.length) return;
+    fetchVolumeData(dataTanki, tanggal);
+  }, [dataTanki, tanggal, fetchVolumeData]);
+
+  useEffect(() => {
     if (!dataTanki.length) return undefined;
     const intervalId = window.setInterval(
-      () => fetchVolumeData(dataTanki),
+      () => fetchVolumeData(dataTanki, tanggal),
       REFRESH_INTERVAL,
     );
     return () => window.clearInterval(intervalId);
-  }, [dataTanki]);
+  }, [dataTanki, tanggal, fetchVolumeData]);
 
   const chartData = useMemo(
     () => ({
       labels: volumeData.map((item) => item.kode),
       datasets: [
         {
-          label: "Volume minyak bersih",
+          label: "Minyak tersedia (setelah BA)",
           data: volumeData.map((item) => item.volumeMinyak),
           backgroundColor: "rgba(56, 161, 105, 0.75)",
           borderColor: "#2f855a",
@@ -237,6 +291,15 @@ const VolumeTanki = () => {
           borderRadius: 4,
           stack: "kapasitas",
         },
+        {
+          label: "Pengurangan volume (BA Bongkar)",
+          data: volumeData.map((item) => -item.penguranganVolume),
+          backgroundColor: "rgba(229, 62, 62, 0.7)",
+          borderColor: "#c53030",
+          borderWidth: 1,
+          borderRadius: 4,
+          stack: "kapasitas",
+        },
       ],
     }),
     [volumeData],
@@ -254,18 +317,23 @@ const VolumeTanki = () => {
               const item = volumeData[context.dataIndex];
               if (!item) return "";
               if (context.datasetIndex === 0) {
-                return `Volume minyak bersih: ${formatBarrel(item.volumeMinyak)}`;
+                return `Minyak tersedia (setelah BA): ${formatBarrel(item.volumeMinyak)}`;
               }
               if (context.datasetIndex === 1) {
                 return `Volume air: ${formatBarrel(item.volumeAir)}`;
               }
-              return `Sisa kapasitas: ${formatBarrel(item.sisaKapasitas)}`;
+              if (context.datasetIndex === 2) {
+                return `Sisa kapasitas: ${formatBarrel(item.sisaKapasitas)}`;
+              }
+              return `Pengurangan volume (BA Bongkar): ${formatBarrel(item.penguranganVolume)}`;
             },
             afterBody: (items) => {
               const item = volumeData[items[0]?.dataIndex];
-              return item
-                ? `Kapasitas penuh: ${formatBarrel(item.kapasitasBarrel)}`
-                : "";
+              if (!item) return "";
+              return [
+                `Kapasitas penuh: ${formatBarrel(item.kapasitasBarrel)}`,
+                `Minyak sebelum BA: ${formatBarrel(item.volumeMinyakTerukur)}`,
+              ];
             },
           },
         },
@@ -308,8 +376,8 @@ const VolumeTanki = () => {
                 Volume Tanki
               </Heading>
               <Text fontSize="sm" color="gray.500">
-                Keadaan terkini berdasarkan pengukuran terbaru stok opname atau
-                pengisian tanki.
+                Volume dihitung dari pengukuran stok opname atau pengisian,
+                dikurangi volume BA Bongkar setelah pengukuran.
               </Text>
             </VStack>
             <Spacer />
@@ -329,6 +397,22 @@ const VolumeTanki = () => {
                   : "Memuat data volume..."}
             </Text>
           </Flex>
+
+          <SimpleGrid columns={1} spacing={4} mb={6}>
+            <FormControl>
+              <FormLabel fontSize="sm" fontWeight="medium">Tanggal</FormLabel>
+              <Input
+                bgColor="terang"
+                height="50px"
+                type="date"
+                value={tanggal}
+                onChange={(event) => {
+                  setTanggal(event.target.value || getTodayInputDate());
+                  setIsLoading(true);
+                }}
+              />
+            </FormControl>
+          </SimpleGrid>
 
           {isLoading ? (
             <Skeleton h={{ base: "260px", md: "360px" }} borderRadius="lg" />
@@ -357,9 +441,21 @@ const VolumeTanki = () => {
                     <Heading size="sm" color="kpbpn" mb={3}>
                       {item.kode}
                     </Heading>
-                    <Text fontSize="sm">Minyak bersih: <strong>{formatBarrel(item.volumeMinyak)}</strong></Text>
-                    <Text fontSize="sm">Air: <strong>{formatBarrel(item.volumeAir)}</strong></Text>
-                    <Text fontSize="sm">Sisa: <strong>{formatBarrel(item.sisaKapasitas)}</strong></Text>
+                    <Text fontSize="sm">
+                      Minyak tersedia:{" "}
+                      <strong>{formatBarrel(item.volumeMinyak)}</strong>
+                    </Text>
+                    <Text fontSize="sm">
+                      Pengurangan BA Bongkar:{" "}
+                      <strong>{formatBarrel(item.penguranganVolume)}</strong>
+                    </Text>
+                    <Text fontSize="sm">
+                      Air: <strong>{formatBarrel(item.volumeAir)}</strong>
+                    </Text>
+                    <Text fontSize="sm">
+                      Sisa kapasitas:{" "}
+                      <strong>{formatBarrel(item.sisaKapasitas)}</strong>
+                    </Text>
                     <Text fontSize="sm" color="gray.500">
                       Kapasitas: {formatBarrel(item.kapasitasBarrel)}
                     </Text>

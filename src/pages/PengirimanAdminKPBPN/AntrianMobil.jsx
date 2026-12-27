@@ -8,6 +8,7 @@ import {
   Flex,
   Heading,
   HStack,
+  Image,
   Skeleton,
   Stack,
   Table,
@@ -26,6 +27,15 @@ import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
 const PAGE_LIMIT = 100;
 const QUEUE_STATUSES = ["TIBA", "TREATMENT"];
+
+const getImageUrl = (path) => (path ? `${API_BASE}${path}` : null);
+
+const getQueueTimeRange = () => {
+  const now = new Date();
+  const start = new Date(now);
+  start.setMonth(start.getMonth() - 1);
+  return { start, end: now };
+};
 
 const getArrivalDate = (item) => {
   const date = String(item?.tanggal || "").slice(0, 10);
@@ -99,12 +109,22 @@ function AntrianMobil() {
       );
 
       const queueBySuratJalan = new Map();
+      const { start: queueStart, end: queueEnd } = getQueueTimeRange();
       statusRows.flat().forEach((item) => {
         const suratJalan = item?.suratJalan;
         const status = String(
           suratJalan?.statusSuratJalan?.status || "",
         ).toUpperCase();
         if (!suratJalan || !QUEUE_STATUSES.includes(status)) return;
+
+        const arrivalDate = getArrivalDate(item);
+        if (
+          !arrivalDate ||
+          arrivalDate < queueStart ||
+          arrivalDate > queueEnd
+        ) {
+          return;
+        }
 
         const key = suratJalan.id;
         const existing = queueBySuratJalan.get(key);
@@ -149,6 +169,7 @@ function AntrianMobil() {
 
   const renderVehicle = (item) => {
     const suratJalan = item.suratJalan;
+    const transportir = suratJalan.transportir;
     return (
       <Box
         as={RouterLink}
@@ -156,12 +177,47 @@ function AntrianMobil() {
         display="block"
         _hover={{ textDecoration: "none", bg: "gray.50" }}
       >
-        <Text fontWeight="semibold" color="kpbpn">
-          {suratJalan.transportir?.plat || "Tanpa plat"}
-        </Text>
-        <Text fontSize="sm" color="gray.600">
-          {suratJalan.nomor || "-"}
-        </Text>
+        <HStack align="center" spacing={3}>
+          {transportir?.foto ? (
+            <Image
+              src={getImageUrl(transportir.foto)}
+              alt={transportir.plat || "Foto kendaraan"}
+              boxSize="64px"
+              minW="64px"
+              objectFit="cover"
+              borderRadius="md"
+              border="1px solid"
+              borderColor="gray.200"
+              bg="gray.50"
+            />
+          ) : (
+            <Box
+              boxSize="64px"
+              minW="64px"
+              borderRadius="md"
+              border="1px solid"
+              borderColor="gray.200"
+              bg="gray.50"
+              display="flex"
+              alignItems="center"
+              justifyContent="center"
+            >
+              <Text fontSize="xs" color="gray.400" textAlign="center">
+                Tidak ada
+                <br />
+                foto
+              </Text>
+            </Box>
+          )}
+          <Box>
+            <Text fontWeight="semibold" color="kpbpn">
+              {transportir?.plat || "Tanpa plat"}
+            </Text>
+            <Text fontSize="sm" color="gray.600">
+              {suratJalan.nomor || "-"}
+            </Text>
+          </Box>
+        </HStack>
       </Box>
     );
   };
@@ -186,7 +242,7 @@ function AntrianMobil() {
                 Antrian Mobil
               </Heading>
               <Text fontSize="sm" color="gray.500">
-                Status TIBA dan TREATMENT · Total {rows.length} mobil
+                Status TIBA dan TREATMENT · 1 bulan terakhir · Total {rows.length} mobil
               </Text>
             </VStack>
             <Button
@@ -210,7 +266,8 @@ function AntrianMobil() {
               </Stack>
             ) : rows.length === 0 ? (
               <Text color="gray.500" textAlign="center" py={8}>
-                Belum ada mobil dengan status TIBA atau TREATMENT.
+                Belum ada mobil yang tiba dalam 1 bulan terakhir dengan status
+                TIBA atau TREATMENT.
               </Text>
             ) : (
               <Stack spacing={3}>
@@ -279,7 +336,8 @@ function AntrianMobil() {
                   <Tr>
                     <Td colSpan={6}>
                       <Text color="gray.500" textAlign="center" py={6}>
-                        Belum ada mobil dengan status TIBA atau TREATMENT.
+                        Belum ada mobil yang tiba dalam 1 bulan terakhir dengan
+                        status TIBA atau TREATMENT.
                       </Text>
                     </Td>
                   </Tr>
