@@ -480,6 +480,7 @@ const konfirmasiBongkarSchema = Yup.object({
 });
 
 const konfirmasiVolumeBongkarSchema = konfirmasiBongkarSchema.shape({
+  jamKedatangan: Yup.string().required("Jam wajib diisi"),
   tinggiCairan: tinggiCairanSchema,
   panjangTransportir: optionalPositiveDecimalFieldSchema("Panjang"),
   lebarTransportir: optionalPositiveDecimalFieldSchema("Lebar"),
@@ -2094,6 +2095,9 @@ const SuratJalan = () => {
           if (lebar !== null) formData.append("lebarTransportir", lebar);
         }
         formData.append("tanggal", values.tanggal);
+        if (isVolumeBongkar) {
+          formData.append("jamKedatangan", values.jamKedatangan);
+        }
         formData.append("catatan", values.catatan || "");
         formData.append("api", parseDecimalInput(values.api) ?? "");
         formData.append("BSNW", parseDecimalInput(values.BSNW) ?? "");
@@ -3926,6 +3930,27 @@ const SuratJalan = () => {
                           />
                           <FormErrorMessage>{errors.tanggal}</FormErrorMessage>
                         </FormControl>
+
+                        {konfirmasiMode === "volume-bongkar" && (
+                          <FormControl
+                            isInvalid={
+                              touched.jamKedatangan && errors.jamKedatangan
+                            }
+                          >
+                            <FormLabel>Jam Konfirmasi</FormLabel>
+                            <Input
+                              name="jamKedatangan"
+                              type="time"
+                              bgColor="terang"
+                              value={values.jamKedatangan}
+                              onChange={handleChange}
+                              onBlur={handleBlur}
+                            />
+                            <FormErrorMessage>
+                              {errors.jamKedatangan}
+                            </FormErrorMessage>
+                          </FormControl>
+                        )}
 
                         <FormControl isInvalid={touched.api && errors.api}>
                           <FormLabel>API</FormLabel>

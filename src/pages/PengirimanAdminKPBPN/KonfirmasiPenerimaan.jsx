@@ -19,6 +19,11 @@ import {
   HStack,
   Image,
   Input,
+  Menu,
+  MenuButton,
+  MenuDivider,
+  MenuItem,
+  MenuList,
   Modal,
   ModalBody,
   ModalCloseButton,
@@ -43,6 +48,7 @@ import {
   useToast,
   VStack,
 } from "@chakra-ui/react";
+import { BsChevronDown } from "react-icons/bs";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 import { formatVolumeNumber, roundVolumeNumber } from "../../lib/volumeSatuan";
 import { selectIsPetugasKeamananOnly } from "../../Redux/Reducers/auth";
@@ -79,6 +85,17 @@ const readBlobError = async (error, fallback) => {
     }
   }
   return error?.response?.data?.error || fallback;
+};
+
+const unduhBlob = (blob, fileName) => {
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", fileName);
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
 };
 
 const bisaUnduhBeritaAcara = (item) =>
@@ -363,6 +380,8 @@ function KonfirmasiPenerimaan() {
   const [sortOrder, setSortOrder] = useState("DESC");
   const [isLoading, setIsLoading] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [previewBeritaAcara, setPreviewBeritaAcara] = useState(null);
+  const [loadingBeritaAcara, setLoadingBeritaAcara] = useState({});
   const [editing, setEditing] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleteMode, setDeleteMode] = useState("konfirmasi");
@@ -374,24 +393,16 @@ function KonfirmasiPenerimaan() {
         `${API_BASE}/pengiriman/get/cetak-konfirmasi/${item.id}`,
         { responseType: "blob" },
       );
-      const url = window.URL.createObjectURL(
-        new Blob([res.data], {
-          type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute(
-        "download",
+      const blob = new Blob([res.data], {
+        type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      });
+      unduhBlob(
+        blob,
         getDownloadFileName(
           res.headers?.["content-disposition"],
           `berita-acara-pengukuran-${item.id}.docx`,
         ),
       );
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
       toast({
         title: "Berhasil",
         description: "Berita acara pengukuran minyak bumi berhasil diunduh",
@@ -715,7 +726,112 @@ function KonfirmasiPenerimaan() {
     }
   };
 
+  const lihatBeritaAcara = async (item) => {
+    setLoadingBeritaAcara((prev) => ({ ...prev, [item.id]: true }));
+
+    try {
+      const res = await axios.get(
+        `${API_BASE}/pengiriman/get/cetak-konfirmasi/${item.id}`,
+        { params: { format: "pdf" }, responseType: "blob" },
+      );
+      const blob = new Blob([res.data], { type: "application/pdf" });
+      const url = window.URL.createObjectURL(blob);
+      setPreviewBeritaAcara((prev) => {
+        if (prev?.url) window.URL.revokeObjectURL(prev.url);
+        return {
+          url,
+          blob,
+          fileName: getDownloadFileName(
+            res.headers?.["content-disposition"],
+            `berita-acara-pengukuran-${item.id}.pdf`,
+          ),
+          item,
+        };
+      });
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Gagal",
+        description: await readBlobError(
+          err,
+          "Gagal membuka pratinjau berita acara pengukuran",
+        ),
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setLoadingBeritaAcara((prev) => ({ ...prev, [item.id]: false }));
+    }
+  };
+
+  const tutupPreviewBeritaAcara = () => {
+    setPreviewBeritaAcara((prev) => {
+      if (prev?.url) window.URL.revokeObjectURL(prev.url);
+      return null;
+    });
+  };
+
   const statusLabel = (item) => item?.suratJalan?.statusSuratJalan?.status;
+
+  const renderAksi = (item, fullWidth = false) => {
+    const showEdit = bisaEditKonfirmasi(item, isPetugasKeamanan);
+    const showDeleteKonfirmasi = bisaHapusKonfirmasi(
+      item,
+      isPetugasKeamanan,
+    );
+    const showDeleteTiba = bisaHapusTiba(item, isPetugasKeamanan);
+
+    return (
+      <Menu isLazy placement="bottom-end" strategy="fixed">
+        <MenuButton
+          as={Button}
+          size="sm"
+          variant="outline"
+          rightIcon={<BsChevronDown />}
+          w={fullWidth ? "full" : "auto"}
+        >
+          Aksi
+        </MenuButton>
+        <MenuList minW="200px" zIndex={20}>
+          <MenuItem onClick={() => openDetail(item)}>Detail</MenuItem>
+          {showEdit && <MenuItem onClick={() => openEdit(item)}>Edit</MenuItem>}
+          {(showDeleteKonfirmasi || showDeleteTiba) && <MenuDivider />}
+          {showDeleteKonfirmasi && (
+            <MenuItem
+              onClick={() => openDelete(item)}
+              color="red.500"
+              fontWeight="medium"
+            >
+              Hapus Konfirmasi
+            </MenuItem>
+          )}
+          {showDeleteTiba && (
+            <MenuItem
+              onClick={() => openDelete(item, "tiba")}
+              color="red.500"
+              fontWeight="medium"
+            >
+              Hapus Tiba
+            </MenuItem>
+          )}
+          {bisaUnduhBeritaAcara(item) && (
+            <>
+              <MenuItem
+                onClick={() => lihatBeritaAcara(item)}
+                isDisabled={loadingBeritaAcara[item.id]}
+              >
+                {loadingBeritaAcara[item.id] ? "Membuka PDF..." : "Lihat PDF"}
+              </MenuItem>
+              <MenuItem onClick={() => unduhBeritaAcara(item)}>
+                Unduh Berita Acara
+              </MenuItem>
+            </>
+          )}
+        </MenuList>
+      </Menu>
+    );
+  };
 
   return (
     <LayoutKPBPN>
@@ -1031,54 +1147,7 @@ function KonfirmasiPenerimaan() {
                         {formatAngka(item.volumeAkhir)}
                       </Field>
                     </SimpleGrid>
-                    <HStack flexWrap="wrap">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openDetail(item)}
-                      >
-                        Detail
-                      </Button>
-                      {bisaEditKonfirmasi(item, isPetugasKeamanan) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          colorScheme="yellow"
-                          onClick={() => openEdit(item)}
-                        >
-                          Edit
-                        </Button>
-                      )}
-                      {bisaHapusKonfirmasi(item, isPetugasKeamanan) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          colorScheme="red"
-                          onClick={() => openDelete(item)}
-                        >
-                          Hapus Konfirmasi
-                        </Button>
-                      )}
-                      {bisaHapusTiba(item, isPetugasKeamanan) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          colorScheme="red"
-                          onClick={() => openDelete(item, "tiba")}
-                        >
-                          Hapus Tiba
-                        </Button>
-                      )}
-                      {bisaUnduhBeritaAcara(item) && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => unduhBeritaAcara(item)}
-                        >
-                          Unduh Berita Acara
-                        </Button>
-                      )}
-                    </HStack>
+                    {renderAksi(item, true)}
                   </Box>
                 ))}
               </Stack>
@@ -1166,56 +1235,7 @@ function KonfirmasiPenerimaan() {
                       <Td>{formatAngka(item.volumeAkhir)}</Td>
                       <Td>{formatAngka(item.api)}</Td>
                       <Td>{formatAngka(item.BSNW)}</Td>
-                      <Td>
-                        <HStack flexWrap="wrap">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => openDetail(item)}
-                          >
-                            Detail
-                          </Button>
-                          {bisaEditKonfirmasi(item, isPetugasKeamanan) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              colorScheme="yellow"
-                              onClick={() => openEdit(item)}
-                            >
-                              Edit
-                            </Button>
-                          )}
-                          {bisaHapusKonfirmasi(item, isPetugasKeamanan) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              colorScheme="red"
-                              onClick={() => openDelete(item)}
-                            >
-                              Hapus Konfirmasi
-                            </Button>
-                          )}
-                          {bisaHapusTiba(item, isPetugasKeamanan) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              colorScheme="red"
-                              onClick={() => openDelete(item, "tiba")}
-                            >
-                              Hapus Tiba
-                            </Button>
-                          )}
-                          {bisaUnduhBeritaAcara(item) && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => unduhBeritaAcara(item)}
-                            >
-                              Unduh
-                            </Button>
-                          )}
-                        </HStack>
-                      </Td>
+                      <Td>{renderAksi(item)}</Td>
                     </Tr>
                   ))
                 )}
@@ -1374,12 +1394,22 @@ function KonfirmasiPenerimaan() {
               </Button>
             )}
             {bisaUnduhBeritaAcara(selected) && (
-              <Button
-                variant="outline"
-                onClick={() => unduhBeritaAcara(selected)}
-              >
-                Unduh Berita Acara
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => lihatBeritaAcara(selected)}
+                  isLoading={loadingBeritaAcara[selected.id]}
+                  loadingText="Membuka PDF..."
+                >
+                  Lihat PDF
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => unduhBeritaAcara(selected)}
+                >
+                  Unduh Berita Acara
+                </Button>
+              </>
             )}
             {bisaHapusKonfirmasi(selected, isPetugasKeamanan) && selected && (
               <Button
@@ -1401,6 +1431,68 @@ function KonfirmasiPenerimaan() {
             )}
             <Button variant="primary" onClick={onClose}>
               Tutup
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
+
+      <Modal
+        isOpen={Boolean(previewBeritaAcara)}
+        onClose={tutupPreviewBeritaAcara}
+        size="6xl"
+        scrollBehavior="inside"
+      >
+        <ModalOverlay />
+        <ModalContent
+          h={{ base: "100dvh", md: "88vh" }}
+          my={{ base: 0, md: 8 }}
+        >
+          <ModalHeader pr={12}>Pratinjau Berita Acara Pengukuran</ModalHeader>
+          <ModalCloseButton />
+          <ModalBody
+            display="flex"
+            flex="1"
+            flexDir="column"
+            minH={0}
+            overflow="hidden"
+          >
+            {previewBeritaAcara?.url && (
+              <Box
+                as="iframe"
+                title="Pratinjau berita acara pengukuran"
+                src={previewBeritaAcara.url}
+                flex="1"
+                w="full"
+                minH={{ base: "60vh", md: "0" }}
+                borderWidth="1px"
+                borderRadius="md"
+              />
+            )}
+          </ModalBody>
+          <ModalFooter
+            flexDir={{ base: "column-reverse", sm: "row" }}
+            gap={2}
+            px={{ base: 4, md: 6 }}
+          >
+            <Button
+              variant="outline"
+              w={{ base: "full", sm: "auto" }}
+              onClick={tutupPreviewBeritaAcara}
+            >
+              Tutup
+            </Button>
+            <Button
+              variant="outline"
+              w={{ base: "full", sm: "auto" }}
+              onClick={() => {
+                if (!previewBeritaAcara) return;
+                unduhBlob(
+                  previewBeritaAcara.blob,
+                  previewBeritaAcara.fileName,
+                );
+              }}
+            >
+              Unduh PDF
             </Button>
           </ModalFooter>
         </ModalContent>
