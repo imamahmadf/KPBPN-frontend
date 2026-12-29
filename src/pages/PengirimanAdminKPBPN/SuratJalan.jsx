@@ -590,6 +590,7 @@ const FileUploadField = ({
         ref={inputRef}
         type="file"
         accept="image/png, image/jpeg, image/jpg"
+        capture="environment"
         display="none"
         required={false}
         onChange={(e) => {
@@ -853,6 +854,9 @@ const toDateTimeLocalInput = (value) => {
   return `${yyyy}-${mm}-${dd}T${hh}:${min}`;
 };
 
+const markPriority = (item, label) =>
+  Number(item?.prioritas) === 1 ? `${label} ★` : label;
+
 const formatTransportirLabel = (val) => {
   if (!val) return "";
   const satuan = val?.satuanVolume?.satuan;
@@ -861,7 +865,13 @@ const formatTransportirLabel = (val) => {
   if (kapasitas) {
     label += ` (${kapasitas}${satuan ? ` ${satuan}` : ""})`;
   }
-  return label;
+  return markPriority(val, label);
+};
+
+const formatSupirLabel = (val) => {
+  if (!val) return "";
+  const label = val.nama || `Supir #${val.id}`;
+  return markPriority(val, label);
 };
 
 const formatMitraLabel = (val) => {
@@ -1135,7 +1145,7 @@ const SuratJalan = () => {
     () =>
       (dataSeed?.resultTransportir || []).map((val) => ({
         value: val.id,
-        label: val.plat || `Transportir #${val.id}`,
+        label: markPriority(val, val.plat || `Transportir #${val.id}`),
       })),
     [dataSeed],
   );
@@ -1143,7 +1153,7 @@ const SuratJalan = () => {
     () =>
       allSupir.map((val) => ({
         value: val.id,
-        label: val.nama || `Supir #${val.id}`,
+        label: formatSupirLabel(val),
       })),
     [allSupir],
   );
@@ -2871,7 +2881,7 @@ const SuratJalan = () => {
                             {item.mitra?.nama || "-"}
                           </MobileField>
                           <MobileField label="Transportir">
-                            {item.transportir?.plat || "-"}
+                            {formatTransportirLabel(item.transportir) || "-"}
                           </MobileField>
                           <MobileField label="Rata-rata BSNW Terakhir">
                             {rataRataUjiTerakhir === null
@@ -2889,7 +2899,7 @@ const SuratJalan = () => {
                             />
                           </MobileField>
                           <MobileField label="Supir">
-                            {item.supir?.nama || "-"}
+                            {formatSupirLabel(item.supir) || "-"}
                           </MobileField>
                         </SimpleGrid>
                         <Box mt={4}>{renderAksi(item, true)}</Box>
@@ -2983,7 +2993,9 @@ const SuratJalan = () => {
                           </Td>
                           <Td>{formatTanggal(item.tanggal)}</Td>
                           <Td>{item.mitra?.nama || "-"}</Td>
-                          <Td>{item.transportir?.plat || "-"}</Td>
+                          <Td>
+                            {formatTransportirLabel(item.transportir) || "-"}
+                          </Td>
                           <Td>
                             {rataRataUjiTerakhir === null
                               ? "-"
@@ -2997,7 +3009,7 @@ const SuratJalan = () => {
                               primarySatuan="drum"
                             />
                           </Td>
-                          <Td>{item.supir?.nama || "-"}</Td>
+                          <Td>{formatSupirLabel(item.supir) || "-"}</Td>
                           <Td>
                             <Badge
                               colorScheme={statusBadgeColor(
@@ -3352,7 +3364,7 @@ const SuratJalan = () => {
                       <Select2
                         options={allSupir.map((val) => ({
                           value: val.id,
-                          label: val.nama || `Supir #${val.id}`,
+                          label: formatSupirLabel(val),
                         }))}
                         placeholder="Pilih Supir"
                         value={
@@ -3360,8 +3372,11 @@ const SuratJalan = () => {
                             ? {
                                 value: values.supirId,
                                 label:
-                                  allSupir.find((s) => s.id === values.supirId)
-                                    ?.nama || `Supir #${values.supirId}`,
+                                  formatSupirLabel(
+                                    allSupir.find(
+                                      (s) => s.id === values.supirId,
+                                    ),
+                                  ) || `Supir #${values.supirId}`,
                               }
                             : null
                         }
@@ -3539,10 +3554,7 @@ const SuratJalan = () => {
                         </Text>
                       </Flex>
                       {latestUjiLabMobil ? (
-                        <SimpleGrid
-                          columns={{ base: 2, sm: 3 }}
-                          spacing={3}
-                        >
+                        <SimpleGrid columns={{ base: 2, sm: 3 }} spacing={3}>
                           {[
                             ["Hasil Atas", latestUjiLabMobil.hasilAtas],
                             ["Hasil Tengah", latestUjiLabMobil.hasilTengah],

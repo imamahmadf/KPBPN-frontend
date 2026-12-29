@@ -22,6 +22,7 @@ import {
   VStack,
 } from "@chakra-ui/react";
 import { Link as RouterLink } from "react-router-dom";
+import { BsStarFill } from "react-icons/bs";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
@@ -62,6 +63,24 @@ const formatArrivalDate = (item) => {
     minute: "2-digit",
   });
 };
+
+const getPriorityCount = (suratJalan) =>
+  [suratJalan?.transportir?.prioritas, suratJalan?.supir?.prioritas].reduce(
+    (count, priority) => count + (Number(priority) === 1 ? 1 : 0),
+    0,
+  );
+
+const renderPriorityBadge = (priorityCount) => (
+  <Badge
+    colorScheme={priorityCount > 0 ? "orange" : "gray"}
+    display="inline-flex"
+    alignItems="center"
+    gap={1}
+  >
+    {priorityCount > 0 && <BsStarFill aria-hidden="true" />}
+    {priorityCount > 0 ? `Prioritas ${priorityCount}/2` : "Normal"}
+  </Badge>
+);
 
 const statusColor = (status) =>
   String(status || "").toUpperCase() === "TREATMENT" ? "teal" : "green";
@@ -140,9 +159,13 @@ function AntrianMobil() {
 
       setRows(
         [...queueBySuratJalan.values()].sort((first, second) => {
+          const priorityDifference =
+            getPriorityCount(second.suratJalan) -
+            getPriorityCount(first.suratJalan);
           const firstTime = getArrivalDate(first)?.getTime() ?? Infinity;
           const secondTime = getArrivalDate(second)?.getTime() ?? Infinity;
           return (
+            priorityDifference ||
             firstTime - secondTime ||
             Number(first.suratJalan.id) - Number(second.suratJalan.id)
           );
@@ -244,6 +267,10 @@ function AntrianMobil() {
               <Text fontSize="sm" color="gray.500">
                 Status TIBA dan TREATMENT · 1 bulan terakhir · Total {rows.length} mobil
               </Text>
+              <Text fontSize="sm" color="gray.500">
+                Prioritas kendaraan dan supir dijumlahkan; skor lebih tinggi
+                didahulukan, lalu diurutkan berdasarkan waktu tiba.
+              </Text>
             </VStack>
             <Button
               onClick={fetchRows}
@@ -274,6 +301,7 @@ function AntrianMobil() {
                 {rows.map((item, index) => {
                   const suratJalan = item.suratJalan;
                   const status = suratJalan.statusSuratJalan?.status;
+                  const priorityCount = getPriorityCount(suratJalan);
                   return (
                     <Box
                       key={suratJalan.id}
@@ -287,9 +315,12 @@ function AntrianMobil() {
                         <Text fontSize="xs" color="gray.500">
                           Antrian #{index + 1}
                         </Text>
-                        <Badge colorScheme={statusColor(status)}>
-                          {status}
-                        </Badge>
+                        <HStack spacing={2}>
+                          {renderPriorityBadge(priorityCount)}
+                          <Badge colorScheme={statusColor(status)}>
+                            {status}
+                          </Badge>
+                        </HStack>
                       </HStack>
                       {renderVehicle(item)}
                       <Text fontSize="sm" color="gray.600" mt={2}>
@@ -320,6 +351,7 @@ function AntrianMobil() {
                   <Th>No.</Th>
                   <Th>Mobil / Surat Jalan</Th>
                   <Th>Supir</Th>
+                  <Th>Prioritas</Th>
                   <Th>Mitra</Th>
                   <Th>Waktu Tiba</Th>
                   <Th>Status</Th>
@@ -328,13 +360,13 @@ function AntrianMobil() {
               <Tbody>
                 {isLoading ? (
                   <Tr>
-                    <Td colSpan={6}>
+                    <Td colSpan={7}>
                       <Skeleton height="36px" />
                     </Td>
                   </Tr>
                 ) : rows.length === 0 ? (
                   <Tr>
-                    <Td colSpan={6}>
+                    <Td colSpan={7}>
                       <Text color="gray.500" textAlign="center" py={6}>
                         Belum ada mobil yang tiba dalam 1 bulan terakhir dengan
                         status TIBA atau TREATMENT.
@@ -345,11 +377,13 @@ function AntrianMobil() {
                   rows.map((item, index) => {
                     const suratJalan = item.suratJalan;
                     const status = suratJalan.statusSuratJalan?.status;
+                    const priorityCount = getPriorityCount(suratJalan);
                     return (
                       <Tr key={suratJalan.id}>
                         <Td>{index + 1}</Td>
                         <Td>{renderVehicle(item)}</Td>
                         <Td>{suratJalan.supir?.nama || "-"}</Td>
+                        <Td>{renderPriorityBadge(priorityCount)}</Td>
                         <Td>{suratJalan.mitra?.nama || "-"}</Td>
                         <Td>{formatArrivalDate(item)}</Td>
                         <Td>

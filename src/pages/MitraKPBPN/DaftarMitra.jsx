@@ -323,12 +323,18 @@ const DaftarMitra = () => {
     panjang: optionalPositiveDecimal("Panjang"),
     lebar: optionalPositiveDecimal("Lebar"),
     tinggi: optionalPositiveDecimal("Tinggi"),
+    prioritas: Yup.string()
+      .oneOf(["0", "1"], "Prioritas tidak valid")
+      .required("Prioritas wajib dipilih"),
     pic: Yup.mixed().nullable(),
   });
 
   const supirSchema = Yup.object({
     nama: Yup.string().required("Nama wajib diisi"),
     nik: Yup.string().required("NIK wajib diisi"),
+    prioritas: Yup.string()
+      .oneOf(["0", "1"], "Prioritas tidak valid")
+      .required("Prioritas wajib dipilih"),
     ktp: Yup.mixed().nullable(),
     foto: Yup.mixed().nullable(),
   });
@@ -452,6 +458,7 @@ const DaftarMitra = () => {
                     <Th>Tinggi</Th>
                     <Th>Factor Tank</Th>
                     <Th>Jenis</Th>
+                    <Th>Prioritas</Th>
                     <Th>Foto</Th>
                     <Th>Aksi</Th>
                   </Tr>
@@ -459,7 +466,7 @@ const DaftarMitra = () => {
                 <Tbody>
                   {dataTransportir.length === 0 ? (
                     <Tr>
-                      <Td colSpan={10} textAlign="center" py={6}>
+                      <Td colSpan={11} textAlign="center" py={6}>
                         Belum ada data transportir
                       </Td>
                     </Tr>
@@ -479,6 +486,9 @@ const DaftarMitra = () => {
                         <Td>{formatDimensi(item.tinggi)}</Td>
                         <Td>{formatDimensi(item.factorTank)}</Td>
                         <Td>{item?.jenisTransportir?.jenis}</Td>
+                        <Td>
+                          {Number(item.prioritas) === 1 ? "Prioritas" : "Normal"}
+                        </Td>
                         <Td>
                           {item.foto ? (
                             <Image
@@ -543,6 +553,7 @@ const DaftarMitra = () => {
                     <Th>No</Th>
                     <Th>Nama</Th>
                     <Th>NIK</Th>
+                    <Th>Prioritas</Th>
                     <Th>KTP</Th>
                     <Th>Foto</Th>
                     <Th>Aksi</Th>
@@ -551,7 +562,7 @@ const DaftarMitra = () => {
                 <Tbody>
                   {dataSupir.length === 0 ? (
                     <Tr>
-                      <Td colSpan={6} textAlign="center" py={6}>
+                      <Td colSpan={7} textAlign="center" py={6}>
                         Belum ada data supir
                       </Td>
                     </Tr>
@@ -561,6 +572,9 @@ const DaftarMitra = () => {
                         <Td>{index + 1}</Td>
                         <Td>{item.nama}</Td>
                         <Td>{item.nik}</Td>
+                        <Td>
+                          {Number(item.prioritas) === 1 ? "Prioritas" : "Normal"}
+                        </Td>
                         <Td>
                           {item.ktp ? (
                             <Button
@@ -790,6 +804,7 @@ const DaftarMitra = () => {
               panjang: editingTransportir?.panjang?.toString() || "",
               lebar: editingTransportir?.lebar?.toString() || "",
               tinggi: editingTransportir?.tinggi?.toString() || "",
+              prioritas: String(editingTransportir?.prioritas ?? 0),
               pic: null,
               picPreview: editingTransportir?.foto
                 ? getImageUrl(editingTransportir.foto)
@@ -809,6 +824,7 @@ const DaftarMitra = () => {
                 formData.append("panjang", values.panjang ?? "");
                 formData.append("lebar", values.lebar ?? "");
                 formData.append("tinggi", values.tinggi ?? "");
+                formData.append("prioritas", values.prioritas);
                 formData.append(
                   "factorTank",
                   calcFactorTank(values.panjang, values.lebar),
@@ -916,6 +932,21 @@ const DaftarMitra = () => {
                         {errors.satuanVolumeId}
                       </FormErrorMessage>
                     </FormControl>
+                    <FormControl
+                      isInvalid={touched.prioritas && errors.prioritas}
+                    >
+                      <FormLabel>Prioritas</FormLabel>
+                      <Select
+                        value={values.prioritas}
+                        onChange={(e) =>
+                          setFieldValue("prioritas", e.target.value)
+                        }
+                      >
+                        <option value="0">Normal</option>
+                        <option value="1">Prioritas</option>
+                      </Select>
+                      <FormErrorMessage>{errors.prioritas}</FormErrorMessage>
+                    </FormControl>
 
                     <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4} w="100%">
                       {[
@@ -1001,6 +1032,7 @@ const DaftarMitra = () => {
             initialValues={{
               nama: editingSupir?.nama || "",
               nik: editingSupir?.nik || "",
+              prioritas: String(editingSupir?.prioritas ?? 0),
               ktp: null,
               foto: null,
               ktpPreview: editingSupir?.ktp
@@ -1016,6 +1048,7 @@ const DaftarMitra = () => {
                 const formData = new FormData();
                 formData.append("nama", values.nama);
                 formData.append("nik", values.nik);
+                formData.append("prioritas", values.prioritas);
                 if (values.ktp) formData.append("ktp", values.ktp);
                 if (values.foto) formData.append("foto", values.foto);
 
@@ -1064,6 +1097,21 @@ const DaftarMitra = () => {
                         onChange={(e) => setFieldValue("nik", e.target.value)}
                       />
                       <FormErrorMessage>{errors.nik}</FormErrorMessage>
+                    </FormControl>
+                    <FormControl
+                      isInvalid={touched.prioritas && errors.prioritas}
+                    >
+                      <FormLabel>Prioritas</FormLabel>
+                      <Select
+                        value={values.prioritas}
+                        onChange={(e) =>
+                          setFieldValue("prioritas", e.target.value)
+                        }
+                      >
+                        <option value="0">Normal</option>
+                        <option value="1">Prioritas</option>
+                      </Select>
+                      <FormErrorMessage>{errors.prioritas}</FormErrorMessage>
                     </FormControl>
                     <FileUploadField
                       label="Foto KTP"
