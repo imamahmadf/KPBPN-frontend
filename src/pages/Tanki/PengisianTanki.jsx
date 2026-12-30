@@ -223,7 +223,7 @@ const getLinkedTankiKode = (kp) =>
     ),
   );
 
-const PENGISIAN_TANKI_COL_COUNT = 19;
+const PENGISIAN_TANKI_COL_COUNT = 23;
 
 const MobileField = ({ label, children }) => (
   <Box>
@@ -1092,6 +1092,18 @@ const PengisianTanki = () => {
                           <MobileField label="No. Plat">
                             {renderPlatCell(item)}
                           </MobileField>
+                          <MobileField label="Tinggi Cairan Awal (cm)">
+                            {formatAngka(item.cairanAwal)}
+                          </MobileField>
+                          <MobileField label="Tinggi Air Awal (cm)">
+                            {formatAngka(item.airAwal)}
+                          </MobileField>
+                          <MobileField label="Tinggi Cairan Akhir (cm)">
+                            {formatAngka(item.cairanAkhir)}
+                          </MobileField>
+                          <MobileField label="Tinggi Air Akhir (cm)">
+                            {formatAngka(item.airAkhir)}
+                          </MobileField>
                           <MobileField label="Gross">
                             <VolumeMultiSatuan
                               volume={item.gross}
@@ -1171,29 +1183,37 @@ const PengisianTanki = () => {
                   <Spinner size="lg" color="kpbpn" />
                 </Center>
               ) : (
-                <Table size="sm" minW="1560px">
+                <Table size="sm" minW="1900px">
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th>No</Th>
-                      <Th>Tanggal</Th>
-                      <Th>Tangki</Th>
-                      <Th>No. Konfirmasi</Th>
-                      <Th>Volume Akhir BAPM</Th>
-                      <Th>Mitra</Th>
-                      <Th>Supir</Th>
-                      <Th>Gross</Th>
-                      <Th>Kandungan Air</Th>
-                      <Th>Net</Th>
-                      <Th>BSW</Th>
-                      <Th>GS</Th>
-                      <Th>API</Th>
-                      <Th>Catatan</Th>
-                      <Th>Saksi</Th>
-                      <Th>Dibuat oleh</Th>
-                      <Th>No. Plat Kendaraan</Th>
-                      <Th>Nomor Surat BAST</Th>
-                      <Th>Status BA</Th>
-                      <Th>Aksi</Th>
+                      <Th rowSpan={2}>No</Th>
+                      <Th rowSpan={2}>Tanggal</Th>
+                      <Th rowSpan={2}>Tangki</Th>
+                      <Th colSpan={2}>Tinggi Cairan (cm)</Th>
+                      <Th colSpan={2}>Tinggi Air (cm)</Th>
+                      <Th rowSpan={2}>No. Konfirmasi</Th>
+                      <Th rowSpan={2}>Volume Akhir BAPM</Th>
+                      <Th rowSpan={2}>Mitra</Th>
+                      <Th rowSpan={2}>Supir</Th>
+                      <Th rowSpan={2}>Gross</Th>
+                      <Th rowSpan={2}>Kandungan Air</Th>
+                      <Th rowSpan={2}>Net</Th>
+                      <Th rowSpan={2}>BSW</Th>
+                      <Th rowSpan={2}>GS</Th>
+                      <Th rowSpan={2}>API</Th>
+                      <Th rowSpan={2}>Catatan</Th>
+                      <Th rowSpan={2}>Saksi</Th>
+                      <Th rowSpan={2}>Dibuat oleh</Th>
+                      <Th rowSpan={2}>No. Plat Kendaraan</Th>
+                      <Th rowSpan={2}>Nomor Surat BAST</Th>
+                      <Th rowSpan={2}>Status BA</Th>
+                      <Th rowSpan={2}>Aksi</Th>
+                    </Tr>
+                    <Tr>
+                      <Th>Awal</Th>
+                      <Th>Akhir</Th>
+                      <Th>Awal</Th>
+                      <Th>Akhir</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
@@ -1219,6 +1239,10 @@ const PengisianTanki = () => {
                               <Td>{page * limit + index + 1}</Td>
                               <Td>{formatTanggalPengisian(item)}</Td>
                               <Td>{item.tanki?.kode || "-"}</Td>
+                              <Td>{formatAngka(item.cairanAwal)}</Td>
+                              <Td>{formatAngka(item.cairanAkhir)}</Td>
+                              <Td>{formatAngka(item.airAwal)}</Td>
+                              <Td>{formatAngka(item.airAkhir)}</Td>
                               <Td whiteSpace="nowrap">
                                 {renderNameListCell(konfirmasiNomors)}
                               </Td>
