@@ -3,6 +3,7 @@ import axios from "axios";
 import { Link, useHistory } from "react-router-dom";
 import { useSelector } from "react-redux";
 import ReactPaginate from "react-paginate";
+import ExcelJS from "exceljs";
 import {
   Badge,
   Box,
@@ -25,6 +26,7 @@ import {
   Tr,
   useToast,
 } from "@chakra-ui/react";
+import { BsFileEarmarkExcel } from "react-icons/bs";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
 import { selectRoleIds } from "../../Redux/Reducers/auth";
 import "../../Style/pagination.css";
@@ -61,6 +63,7 @@ function DaftarPengajuan() {
   const [jenis, setJenis] = useState("");
   const [statusId, setStatusId] = useState("");
   const [loadingCetak, setLoadingCetak] = useState({});
+  const [isExporting, setIsExporting] = useState(false);
   const [previewPdf, setPreviewPdf] = useState(null);
 
   useEffect(() => {
@@ -114,6 +117,237 @@ function DaftarPengajuan() {
     setJenis("");
     setStatusId("");
     setPage(0);
+  };
+
+  const downloadExcel = async () => {
+    setIsExporting(true);
+    try {
+      const params = {
+        page: 0,
+        limit: 100,
+        search: search || undefined,
+        level: level || undefined,
+        jenis: jenis || undefined,
+        statusId: statusId || undefined,
+      };
+      const firstPage = await axios.get(`${API_BASE}/pengajuan-barjas/get`, {
+        params,
+      });
+      const daftarPengajuan = firstPage.data.result || [];
+      const totalPage = firstPage.data.totalPage || 0;
+
+      for (let currentPage = 1; currentPage < totalPage; currentPage += 1) {
+        const res = await axios.get(`${API_BASE}/pengajuan-barjas/get`, {
+          params: { ...params, page: currentPage },
+        });
+        daftarPengajuan.push(...(res.data.result || []));
+      }
+
+      if (daftarPengajuan.length === 0) {
+        toast({
+          title: "Tidak ada data",
+          description: "Tidak ada pengajuan untuk diekspor",
+          status: "info",
+          duration: 4000,
+          isClosable: true,
+        });
+        return;
+      }
+
+      const detailPengajuan = [];
+      for (let index = 0; index < daftarPengajuan.length; index += 8) {
+        const batch = daftarPengajuan.slice(index, index + 8);
+        const detailBatch = await Promise.all(
+          batch.map((pengajuan) =>
+            axios.get(
+              `${API_BASE}/pengajuan-barjas/detail/${pengajuan.id}`,
+            ),
+          ),
+        );
+        detailPengajuan.push(
+          ...detailBatch.map((res) => res.data.result),
+        );
+      }
+
+      const workbook = new ExcelJS.Workbook();
+      const worksheet = workbook.addWorksheet("Pengajuan & Item");
+      const headerStyle = {
+        font: { bold: true, color: { argb: "FFFFFF" } },
+        fill: {
+          type: "pattern",
+          pattern: "solid",
+          fgColor: { argb: "4472C4" },
+        },
+        alignment: { horizontal: "center", vertical: "middle" },
+      };
+      const setHeader = (worksheet, headers) => {
+        const row = worksheet.addRow(headers);
+        row.eachCell((cell) => {
+          cell.style = headerStyle;
+        });
+        worksheet.views = [{ state: "frozen", ySplit: 1 }];
+      };
+      const autoSizeColumns = (worksheet) => {
+        worksheet.columns.forEach((column) => {
+          let maxLength = 12;
+          column.eachCell({ includeEmpty: true }, (cell) => {
+            const length = cell.value ? String(cell.value).length : 0;
+            if (length > maxLength) maxLength = length;
+          });
+          column.width = Math.min(maxLength + 2, 40);
+        });
+      };
+      const excelNumber = (value) =>
+        value === null || value === undefined || value === ""
+          ? null
+          : Number(value);
+      const excelDateTime = (value) => {
+        if (!value) return "";
+        const date = new Date(value);
+        return Number.isNaN(date.getTime())
+          ? String(value)
+          : date.toLocaleString("id-ID");
+      };
+
+      setHeader(worksheet, [
+        "ID Pengajuan",
+        "Nomor",
+        "Tanggal",
+        "Jenis",
+        "Keperluan",
+        "Catatan",
+        "Tanggal Dibutuhkan",
+        "Lokasi",
+        "Level",
+        "Status",
+        "Pemohon",
+        "Mengetahui",
+        "Menyetujui",
+        "Waktu Mengetahui",
+        "Waktu Menyetujui",
+        "Alasan Penolakan",
+        "Jumlah Item",
+        "Total Estimasi Pengajuan",
+        "Total Aktual Pengajuan",
+        "Nama Item",
+        "Spesifikasi",
+        "Jumlah",
+        "Satuan",
+        "Keterangan Item",
+        "Estimasi Harga Item",
+        "Total Estimasi Item",
+        "Harga Aktual Item",
+        "Total Aktual Item",
+        "Status Pembelian",
+        "ID Barang/Jasa",
+        "Foto",
+      ]);
+
+      detailPengajuan.forEach((pengajuan) => {
+        const items = pengajuan.itemPengajuanBarjasKpbpns || [];
+        const totalEstimasi = items.some(
+          (item) => item.estimasiHarga != null && item.estimasiHarga !== "",
+        )
+          ? items.reduce(
+              (sum, item) =>
+                sum +
+                Number(item.jumlah || 0) * Number(item.estimasiHarga || 0),
+              0,
+            )
+          : null;
+        const totalAktual = items.reduce(
+          (sum, item) =>
+            sum + Number(item.jumlah || 0) * Number(item.hargaAktual || 0),
+          0,
+        );
+
+        const dataPengajuan = [
+          pengajuan.id,
+          pengajuan.nomor || "",
+          formatTanggal(pengajuan.tanggal),
+          pengajuan.jenis || "",
+          pengajuan.keperluan || "",
+          pengajuan.catatan || "",
+          formatTanggal(pengajuan.tanggalDibutuhkan),
+          pengajuan.lokasi || "",
+          pengajuan.level || "",
+          pengajuan.statusPengajuanKpbpn?.nama || "",
+          pengajuan.userKPBPN?.nama || "",
+          pengajuan.mengetahui?.nama || "",
+          pengajuan.menyetujui?.nama || "",
+          excelDateTime(pengajuan.waktuSetujuMengetahui),
+          excelDateTime(pengajuan.waktuSetujuMenyetujui),
+          pengajuan.alasanPenolakan || "",
+          items.length,
+          totalEstimasi,
+          totalAktual,
+        ];
+        const tambahBarisItem = (item) => {
+          worksheet.addRow([
+            ...dataPengajuan,
+            item?.nama || "",
+            item?.spesifikasi || "",
+            excelNumber(item?.jumlah),
+            item?.satuan || "",
+            item?.keterangan || "",
+            excelNumber(item?.estimasiHarga),
+            item?.estimasiHarga == null || item.estimasiHarga === ""
+              ? null
+              : Number(item.jumlah || 0) * Number(item.estimasiHarga),
+            excelNumber(item?.hargaAktual),
+            item?.hargaAktual == null || item.hargaAktual === ""
+              ? null
+              : Number(item.jumlah || 0) * Number(item.hargaAktual),
+            item?.statusBeli || "",
+            item?.barangJasaKpbpnId ?? "",
+            item?.foto || "",
+          ]);
+        };
+
+        if (items.length) {
+          items.forEach(tambahBarisItem);
+        } else {
+          tambahBarisItem(null);
+        }
+      });
+
+      worksheet.autoFilter = {
+        from: { row: 1, column: 1 },
+        to: { row: worksheet.rowCount, column: worksheet.columnCount },
+      };
+      autoSizeColumns(worksheet);
+
+      const buffer = await workbook.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Pengajuan_Barang_Jasa_${new Date()
+        .toISOString()
+        .split("T")[0]}.xlsx`;
+      link.click();
+      window.URL.revokeObjectURL(url);
+
+      toast({
+        title: "Berhasil",
+        description: "File Excel pengajuan dan item berhasil diunduh",
+        status: "success",
+        duration: 3000,
+        isClosable: true,
+      });
+    } catch (err) {
+      toast({
+        title: "Gagal mengekspor",
+        description: err.response?.data?.error || err.message,
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const tutupPreview = () => {
@@ -195,16 +429,32 @@ function DaftarPengajuan() {
                 pembelian.
               </Text>
             </Box>
-            {bolehBuatPengajuan && (
+            <HStack
+              alignSelf={{ base: "stretch", md: "center" }}
+              direction={{ base: "column", sm: "row" }}
+            >
               <Button
-                as={Link}
-                to="/pengajuan/tambah"
-                colorScheme="orange"
-                alignSelf={{ base: "stretch", md: "center" }}
+                leftIcon={<BsFileEarmarkExcel />}
+                variant="outline"
+                colorScheme="green"
+                onClick={downloadExcel}
+                isLoading={isExporting}
+                loadingText="Mengekspor..."
+                isDisabled={totalRows === 0}
               >
-                Buat Pengajuan
+                Download Excel
               </Button>
-            )}
+              {bolehBuatPengajuan && (
+                <Button
+                  as={Link}
+                  to="/pengajuan/tambah"
+                  colorScheme="orange"
+                  alignSelf={{ base: "stretch", md: "center" }}
+                >
+                  Buat Pengajuan
+                </Button>
+              )}
+            </HStack>
           </Flex>
 
           <Box
