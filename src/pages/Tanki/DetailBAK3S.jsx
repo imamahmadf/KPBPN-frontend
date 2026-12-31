@@ -13,6 +13,13 @@ import {
   Flex,
   Heading,
   HStack,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalContent,
+  ModalFooter,
+  ModalHeader,
+  ModalOverlay,
   Skeleton,
   Spinner,
   Stack,
@@ -560,6 +567,7 @@ function DetailBAK3S({ match }) {
   const [produksiPanel, setProduksiPanel] = useState({
     loading: false,
     saving: false,
+    hasSavedProduksi: false,
     sumurList: [],
     inputs: {},
     satuanVolumeId: null,
@@ -572,6 +580,8 @@ function DetailBAK3S({ match }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editSnapshot, setEditSnapshot] = useState(null);
   const [isExporting, setIsExporting] = useState(false);
+  const [isHapusProduksiOpen, setIsHapusProduksiOpen] = useState(false);
+  const [isDeletingProduksi, setIsDeletingProduksi] = useState(false);
 
   const fetchDetail = async () => {
     setIsLoading(true);
@@ -599,6 +609,7 @@ function DetailBAK3S({ match }) {
     setProduksiPanel((prev) => ({
       ...prev,
       loading: true,
+      hasSavedProduksi: false,
       sumurList: [],
       inputs: {},
       defaultProduksi: {},
@@ -671,6 +682,7 @@ function DetailBAK3S({ match }) {
       setProduksiPanel((prev) => ({
         ...prev,
         loading: false,
+        hasSavedProduksi: hasSavedProduksi,
         sumurList,
         inputs,
         satuanVolumeId: defaultSatuanVolumeId,
@@ -1013,6 +1025,42 @@ function DetailBAK3S({ match }) {
       });
     } finally {
       setProduksiPanel((prev) => ({ ...prev, saving: false }));
+    }
+  };
+
+  const hapusProduksiSumur = async () => {
+    setIsDeletingProduksi(true);
+    try {
+      const res = await axios.post(
+        `${API_BASE}/tanki/delete/produksi-sumur-k3s/${bak3sId}`,
+      );
+      const deletedProduksi = Number(res.data?.deletedProduksi) || 0;
+
+      toast({
+        title: deletedProduksi > 0 ? "Berhasil" : "Tidak ada data",
+        description:
+          deletedProduksi > 0
+            ? `${deletedProduksi} data produksi sumur K3S dihapus.`
+            : "Tidak ada data produksi sumur K3S pada BAK3S ini.",
+        status: deletedProduksi > 0 ? "success" : "info",
+        duration: 4000,
+        isClosable: true,
+      });
+
+      setIsHapusProduksiOpen(false);
+      await Promise.all([fetchDetail(), fetchProduksiPanel()]);
+    } catch (err) {
+      console.error(err);
+      toast({
+        title: "Gagal menghapus",
+        description:
+          err.response?.data?.error || "Gagal menghapus produksi sumur K3S",
+        status: "error",
+        duration: 5000,
+        isClosable: true,
+      });
+    } finally {
+      setIsDeletingProduksi(false);
     }
   };
 
@@ -2278,6 +2326,11 @@ function DetailBAK3S({ match }) {
                       onSave={saveProduksiSumur}
                       onAutoFill={autoFillProduksiSumur}
                       showAutoFillButton={isEditing}
+                      onDelete={() => setIsHapusProduksiOpen(true)}
+                      showDeleteButton={
+                        produksiPanel.hasSavedProduksi && !isEditing
+                      }
+                      deleting={isDeletingProduksi}
                     />
 
                     {produksiPanel.usedSumberDefault && (
@@ -2332,6 +2385,58 @@ function DetailBAK3S({ match }) {
           )}
         </Container>
       </Box>
+      <Modal
+        isOpen={isHapusProduksiOpen}
+        onClose={() => {
+          if (!isDeletingProduksi) setIsHapusProduksiOpen(false);
+        }}
+        isCentered
+        closeOnOverlayClick={!isDeletingProduksi}
+        closeOnEsc={!isDeletingProduksi}
+      >
+        <ModalOverlay />
+        <ModalContent
+          mx={4}
+          w="auto"
+          maxW={{ base: "calc(100vw - 2rem)", md: "md" }}
+        >
+          <ModalHeader pr={12} fontSize={{ base: "lg", md: "xl" }}>
+            Hapus Produksi Sumur
+          </ModalHeader>
+          <ModalCloseButton isDisabled={isDeletingProduksi} />
+          <ModalBody>
+            <Text>
+              Semua data produksi sumur K3S pada BAK3S{" "}
+              <Text as="span" fontWeight="bold">
+                #{bak3sId}
+              </Text>{" "}
+              akan dihapus. Data BAK3S dan produksi pada surat jalan tidak
+              berubah.
+            </Text>
+          </ModalBody>
+          <ModalFooter
+            flexDir={{ base: "column-reverse", sm: "row" }}
+            gap={2}
+          >
+            <Button
+              variant="outline"
+              w={{ base: "full", sm: "auto" }}
+              onClick={() => setIsHapusProduksiOpen(false)}
+              isDisabled={isDeletingProduksi}
+            >
+              Tutup
+            </Button>
+            <Button
+              colorScheme="red"
+              w={{ base: "full", sm: "auto" }}
+              onClick={hapusProduksiSumur}
+              isLoading={isDeletingProduksi}
+            >
+              Hapus Produksi
+            </Button>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </LayoutKPBPN>
   );
 }
