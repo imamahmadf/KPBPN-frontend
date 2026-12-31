@@ -36,6 +36,7 @@ import {
   Flex,
   Spinner,
   Center,
+  Checkbox,
 } from "@chakra-ui/react";
 import { BsTrash, BsEyeFill, BsQrCode } from "react-icons/bs";
 import { Link as RouterLink } from "react-router-dom";
@@ -263,6 +264,10 @@ function AdminSumurMinyak() {
   const [isEditing, setIsEditing] = useState(false);
   const [drafts, setDrafts] = useState({});
   const [isSaving, setIsSaving] = useState(false);
+  const [isChangingMitra, setIsChangingMitra] = useState(false);
+  const [selectedSumurIds, setSelectedSumurIds] = useState([]);
+  const [targetMitraId, setTargetMitraId] = useState("");
+  const [isApplyingMitra, setIsApplyingMitra] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [loadingQr, setLoadingQr] = useState({});
   const [qrPreview, setQrPreview] = useState(null);
@@ -382,6 +387,7 @@ function AdminSumurMinyak() {
   };
 
   const startEdit = () => {
+    if (isChangingMitra) return;
     const next = {};
     dataSumur.forEach((item) => {
       next[item.id] = draftFromSumur(item);
@@ -515,6 +521,106 @@ function AdminSumurMinyak() {
     }
   };
 
+  const toggleMitraMode = () => {
+    setIsChangingMitra((current) => !current);
+    setSelectedSumurIds([]);
+    setTargetMitraId("");
+  };
+
+  const toggleSumurSelection = (id) => {
+    setSelectedSumurIds((current) =>
+      current.includes(id)
+        ? current.filter((selectedId) => selectedId !== id)
+        : [...current, id],
+    );
+  };
+
+  const selectVisibleSumur = (checked) => {
+    setSelectedSumurIds(checked ? dataSumur.map((item) => item.id) : []);
+  };
+
+  const handleApplyMitra = async () => {
+    if (!selectedSumurIds.length) {
+      toast({
+        title: "Pilih sumur terlebih dahulu",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    if (!targetMitraId) {
+      toast({
+        title: "Pilih mitra tujuan",
+        status: "warning",
+        duration: 3000,
+        isClosable: true,
+      });
+      return;
+    }
+
+    const selected = dataSumur.filter((item) =>
+      selectedSumurIds.includes(item.id),
+    );
+    setIsApplyingMitra(true);
+    try {
+      await Promise.all(
+        selected.map((item) => {
+          const draft = { ...draftFromSumur(item), mitraId: targetMitraId };
+          const formData = new FormData();
+          formData.append("nama", draft.nama.trim());
+          formData.append("mitraId", draft.mitraId);
+          formData.append("nomor", draft.nomor || "");
+          formData.append("statusVerifikasi", draft.statusVerifikasi);
+          if (draft.tanggalVerifikasi) {
+            formData.append("tanggalVerifikasi", draft.tanggalVerifikasi);
+          }
+          if (draft.longitude !== "") {
+            formData.append("longitude", draft.longitude);
+          }
+          if (draft.latitude !== "") {
+            formData.append("latitude", draft.latitude);
+          }
+          formData.append("alamat", draft.alamat || "");
+          if (draft.produksiHarian !== "") {
+            formData.append("produksiHarian", draft.produksiHarian);
+          }
+          PRESERVED_KEYS.forEach((key) => {
+            const value = item[key];
+            if (value !== null && value !== undefined && value !== "") {
+              formData.append(key, value);
+            }
+          });
+
+          return axios.post(
+            `${API_BASE}/sumur-minyak/edit/${item.id}`,
+            formData,
+            { headers: { "Content-Type": "multipart/form-data" } },
+          );
+        }),
+      );
+      toast({
+        title: "Mitra sumur berhasil diperbarui",
+        description: `${selected.length} sumur dipindahkan ke ${
+          dataMitra.find((m) => String(m.id) === targetMitraId)?.nama ||
+          "mitra tujuan"
+        }`,
+        status: "success",
+        duration: 3500,
+        isClosable: true,
+      });
+      setIsChangingMitra(false);
+      setSelectedSumurIds([]);
+      setTargetMitraId("");
+      await fetchDataSumur();
+    } catch (err) {
+      showError(err);
+    } finally {
+      setIsApplyingMitra(false);
+    }
+  };
+
   const openDeleteConfirm = (item) => {
     setDeleteTarget(item);
     onDeleteOpen();
@@ -578,13 +684,13 @@ function AdminSumurMinyak() {
   };
 
   const handleFilter = () => {
-    if (isEditing) return;
+    if (isEditing || isChangingMitra) return;
     setPage(0);
     setSearch(searchInput.trim());
   };
 
   const resetFilter = () => {
-    if (isEditing) return;
+    if (isEditing || isChangingMitra) return;
     setMitraFilterId("");
     setStatusFilter("");
     setSearchInput("");
@@ -617,16 +723,68 @@ function AdminSumurMinyak() {
                 </>
               ) : (
                 <>
-                  <Button
-                    variant="primary"
-                    onClick={startEdit}
-                    isDisabled={isLoading || dataSumur.length === 0}
-                  >
-                    Edit
-                  </Button>
-                  <Button variant="primary" onClick={openAddSumur}>
-                    + Tambah Sumur Minyak
-                  </Button>
+                  {isChangingMitra ? (
+                    <>
+                      <Text fontSize="sm" color="gray.600">
+                        {selectedSumurIds.length} sumur dipilih
+                      </Text>
+                      <FormControl maxW="220px">
+                        <Select
+                          placeholder="Pilih mitra tujuan"
+                          value={targetMitraId}
+                          onChange={(e) => setTargetMitraId(e.target.value)}
+                          isDisabled={isApplyingMitra}
+                        >
+                          {dataMitra.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.nama}
+                            </option>
+                          ))}
+                        </Select>
+                      </FormControl>
+                      <Button
+                        variant="ghost"
+                        onClick={toggleMitraMode}
+                        isDisabled={isApplyingMitra}
+                      >
+                        Batal
+                      </Button>
+                      <Button
+                        variant="primary"
+                        onClick={handleApplyMitra}
+                        isLoading={isApplyingMitra}
+                        isDisabled={isLoading || dataSumur.length === 0}
+                      >
+                        Terapkan Mitra
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      {isKpbpnAdmin && (
+                        <Button
+                          variant="primary"
+                          onClick={toggleMitraMode}
+                          isDisabled={isLoading || dataSumur.length === 0}
+                        >
+                          Mitra
+                        </Button>
+                      )}
+                      <Button
+                        variant="primary"
+                        onClick={startEdit}
+                        isDisabled={isLoading || dataSumur.length === 0}
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="primary"
+                        onClick={openAddSumur}
+                        isDisabled={isChangingMitra}
+                      >
+                        + Tambah Sumur Minyak
+                      </Button>
+                    </>
+                  )}
                 </>
               )}
             </HStack>
@@ -646,7 +804,7 @@ function AdminSumurMinyak() {
                 <Select
                   placeholder="Semua mitra"
                   value={mitraFilterId}
-                  isDisabled={isEditing}
+                  isDisabled={isEditing || isChangingMitra}
                   onChange={(e) => {
                     setMitraFilterId(e.target.value);
                     setPage(0);
@@ -666,7 +824,7 @@ function AdminSumurMinyak() {
                 <Select
                   placeholder="Semua status"
                   value={statusFilter}
-                  isDisabled={isEditing}
+                  isDisabled={isEditing || isChangingMitra}
                   onChange={(e) => {
                     setStatusFilter(e.target.value);
                     setPage(0);
@@ -685,7 +843,7 @@ function AdminSumurMinyak() {
                 <Input
                   placeholder="Nama, nomor, atau alamat..."
                   value={searchInput}
-                  isDisabled={isEditing}
+                  isDisabled={isEditing || isChangingMitra}
                   onChange={(e) => setSearchInput(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleFilter()}
                 />
@@ -694,11 +852,15 @@ function AdminSumurMinyak() {
               <Button
                 variant="primary"
                 onClick={handleFilter}
-                isDisabled={isEditing}
+                isDisabled={isEditing || isChangingMitra}
               >
                 Terapkan
               </Button>
-              <Button variant="ghost" onClick={resetFilter} isDisabled={isEditing}>
+              <Button
+                variant="ghost"
+                onClick={resetFilter}
+                isDisabled={isEditing || isChangingMitra}
+              >
                 Reset
               </Button>
             </HStack>
@@ -714,6 +876,24 @@ function AdminSumurMinyak() {
                 <Table size="sm">
                   <Thead bg="gray.50">
                     <Tr>
+                      {isChangingMitra && (
+                        <Th>
+                          <Checkbox
+                            aria-label="Pilih semua sumur di halaman ini"
+                            isChecked={
+                              dataSumur.length > 0 &&
+                              selectedSumurIds.length === dataSumur.length
+                            }
+                            isIndeterminate={
+                              selectedSumurIds.length > 0 &&
+                              selectedSumurIds.length < dataSumur.length
+                            }
+                            onChange={(e) =>
+                              selectVisibleSumur(e.target.checked)
+                            }
+                          />
+                        </Th>
+                      )}
                       <Th>No</Th>
                       <Th>Nama</Th>
                       <Th>Nomor</Th>
@@ -731,7 +911,11 @@ function AdminSumurMinyak() {
                   <Tbody>
                     {dataSumur.length === 0 ? (
                       <Tr>
-                        <Td colSpan={12} textAlign="center" py={6}>
+                        <Td
+                          colSpan={isChangingMitra ? 13 : 12}
+                          textAlign="center"
+                          py={6}
+                        >
                           Belum ada data sumur minyak
                         </Td>
                       </Tr>
@@ -740,6 +924,15 @@ function AdminSumurMinyak() {
                         const draft = drafts[item.id];
                         return (
                         <Tr key={item.id}>
+                          {isChangingMitra && (
+                            <Td>
+                              <Checkbox
+                                aria-label={`Pilih sumur ${item.nama || item.id}`}
+                                isChecked={selectedSumurIds.includes(item.id)}
+                                onChange={() => toggleSumurSelection(item.id)}
+                              />
+                            </Td>
+                          )}
                           <Td>{page * limit + index + 1}</Td>
                           <Td fontWeight="medium" minW={isEditing ? "160px" : undefined}>
                             {isEditing ? (
@@ -970,7 +1163,7 @@ function AdminSumurMinyak() {
                                 size="sm"
                                 variant="ghost"
                                 colorScheme="teal"
-                                isDisabled={isEditing}
+                                isDisabled={isEditing || isChangingMitra}
                               />
                               <IconButton
                                 aria-label="Generate QR Code"
@@ -979,7 +1172,7 @@ function AdminSumurMinyak() {
                                 variant="ghost"
                                 colorScheme="purple"
                                 isLoading={!!loadingQr[item.id]}
-                                isDisabled={isEditing}
+                                isDisabled={isEditing || isChangingMitra}
                                 onClick={() => generateQrCode(item)}
                               />
                               <IconButton
@@ -988,7 +1181,7 @@ function AdminSumurMinyak() {
                                 size="sm"
                                 variant="ghost"
                                 colorScheme="red"
-                                isDisabled={isEditing}
+                                isDisabled={isEditing || isChangingMitra}
                                 onClick={() => openDeleteConfirm(item)}
                               />
                             </HStack>
@@ -1035,8 +1228,8 @@ function AdminSumurMinyak() {
                 <Box
                   overflowX="auto"
                   py={1}
-                  pointerEvents={isEditing ? "none" : "auto"}
-                  opacity={isEditing ? 0.5 : 1}
+                  pointerEvents={isEditing || isChangingMitra ? "none" : "auto"}
+                  opacity={isEditing || isChangingMitra ? 0.5 : 1}
                 >
                   <ReactPaginate
                     previousLabel="←"
