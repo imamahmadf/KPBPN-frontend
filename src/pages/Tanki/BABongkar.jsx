@@ -191,8 +191,11 @@ const calcVolumeDifference = (volumeAwal, volumeAkhir) => {
   );
 };
 
-const calcSelisihProduksiBAK3S = (volumeCairan, bak3s) => {
+const calcSelisihProduksiBAK3S = (selisihVolumeCairan, bak3s) => {
   if (
+    selisihVolumeCairan === null ||
+    selisihVolumeCairan === undefined ||
+    selisihVolumeCairan === "" ||
     bak3s?.produksi === null ||
     bak3s?.produksi === undefined ||
     bak3s?.produksi === "" ||
@@ -208,9 +211,23 @@ const calcSelisihProduksiBAK3S = (volumeCairan, bak3s) => {
   if (!Number.isFinite(produksi) || !Number.isFinite(air)) return null;
 
   const volumeAirBarrel = roundVolumeNumber(air * 7.034, 3);
-  if (volumeAirBarrel === null) return null;
+  const parsedSelisihVolumeCairan = Number(selisihVolumeCairan);
+  if (
+    volumeAirBarrel === null ||
+    !Number.isFinite(parsedSelisihVolumeCairan)
+  ) {
+    return null;
+  }
 
-  return calcVolumeDifference(volumeCairan, produksi + volumeAirBarrel);
+  return (
+    Math.round(
+      (parsedSelisihVolumeCairan -
+        produksi -
+        volumeAirBarrel +
+        Number.EPSILON) *
+        1000,
+    ) / 1000
+  );
 };
 
 const formatVolumeBarrelLabel = (volume) => {
@@ -2288,10 +2305,10 @@ const BABongkar = () => {
                           <MobileField label="Volume Air BAK3S">
                             {formatAirBarrel(ba.BAK3S?.air)}
                           </MobileField>
-                          <MobileField label="Selisih (Volume Cairan - (Produksi BAK3S + Volume Air BAK3S))">
+                          <MobileField label="Selisih: Selisih Volume Cairan (barrel) - Produksi BAK3S - Volume Air BAK3S (barrel)">
                             {formatVolumeBarrelLabel(
                               calcSelisihProduksiBAK3S(
-                                tankiTotals.volumeCairan,
+                                tankiTotals.selisihVolumeCairan,
                                 ba.BAK3S,
                               ),
                             )}
@@ -2359,7 +2376,7 @@ const BABongkar = () => {
                         whiteSpace="normal"
                         textAlign="center"
                       >
-                        Selisih Volume Cairan - (Produksi BAK3S + Volume Air BAK3S) (barrel)
+                        Selisih: Selisih Volume Cairan (barrel) - Produksi BAK3S - Volume Air BAK3S (barrel)
                       </Th>
                       <Th rowSpan={2}>Aksi</Th>
                     </Tr>
@@ -2744,7 +2761,7 @@ const BABongkar = () => {
                               >
                                 {formatVolumeBarrelLabel(
                                   calcSelisihProduksiBAK3S(
-                                    tankiTotals.volumeCairan,
+                                    tankiTotals.selisihVolumeCairan,
                                     ba.BAK3S,
                                   ),
                                 )}
