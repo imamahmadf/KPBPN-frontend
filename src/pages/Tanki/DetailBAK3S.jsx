@@ -58,7 +58,8 @@ import {
 
 const API_BASE = import.meta.env.VITE_REACT_APP_API_BASE_URL;
 
-const getDocumentUrl = (filePath) => (filePath ? `${API_BASE}${filePath}` : null);
+const getDocumentUrl = (filePath) =>
+  filePath ? `${API_BASE}${filePath}` : null;
 
 const getDocumentName = (filePath) => {
   if (!filePath) return "";
@@ -115,7 +116,11 @@ const sumRounded = (values) =>
   ) ?? 0;
 
 /** Bagi produksi BAK3S (barrel) ke sumur. Total hasil sama dengan target. */
-const allocateProduksiBak3sBarrel = (targetBarrel, sumurList, getSourceBarrel) => {
+const allocateProduksiBak3sBarrel = (
+  targetBarrel,
+  sumurList,
+  getSourceBarrel,
+) => {
   const ids = (sumurList || []).map((sumur) => sumur.id);
   const target = roundVolumeNumber(Number(targetBarrel), 3) ?? 0;
   const allocated = distributeEqualDifference(
@@ -135,7 +140,8 @@ const allocateProduksiBak3sBarrel = (targetBarrel, sumurList, getSourceBarrel) =
       allocated[id] = share;
     });
     const subtotal = sumRounded(ids.slice(0, -1).map((id) => allocated[id]));
-    allocated[ids[ids.length - 1]] = roundVolumeNumber(target - subtotal, 3) ?? 0;
+    allocated[ids[ids.length - 1]] =
+      roundVolumeNumber(target - subtotal, 3) ?? 0;
     return allocated;
   }
 
@@ -291,8 +297,7 @@ const getVolumeBongkarKeBAK3S = (ba, pengisianList) => {
       factorTank: existing.factorTank ?? tanki?.factorTank,
       ukuranCairan: existing.ukuranCairan ?? ukuran.ukuranCairan,
       ukuranAir: existing.ukuranAir ?? ukuran.ukuranAir,
-      ukuranCairanAkhir:
-        existing.ukuranCairanAkhir ?? ukuran.ukuranCairanAkhir,
+      ukuranCairanAkhir: existing.ukuranCairanAkhir ?? ukuran.ukuranCairanAkhir,
       ukuranAirAkhir: existing.ukuranAirAkhir ?? ukuran.ukuranAirAkhir,
     });
   };
@@ -1263,7 +1268,7 @@ function DetailBAK3S({ match }) {
       });
     });
 
-    return rows.sort((a, b) => {
+    const sortedRows = rows.sort((a, b) => {
       const kodeA = a.tanki?.kode || `Tangki #${a.tangkiId}`;
       const kodeB = b.tanki?.kode || `Tangki #${b.tangkiId}`;
       const tankiOrder = String(kodeA).localeCompare(String(kodeB), "id", {
@@ -1288,6 +1293,24 @@ function DetailBAK3S({ match }) {
       if (hasCairanA !== hasCairanB) return hasCairanA ? -1 : 1;
       if (!hasCairanA) return 0;
       return Number(cairanB) - Number(cairanA);
+    });
+
+    return sortedRows.map((row, index) => {
+      const previousRow = sortedRows[index - 1];
+      const isFirstForTank =
+        !previousRow || String(previousRow.tangkiId) !== String(row.tangkiId);
+      if (!isFirstForTank) return { ...row, isFirstForTank, tankRowSpan: 0 };
+
+      let tankRowSpan = 1;
+      while (
+        sortedRows[index + tankRowSpan] &&
+        String(sortedRows[index + tankRowSpan].tangkiId) ===
+          String(row.tangkiId)
+      ) {
+        tankRowSpan += 1;
+      }
+
+      return { ...row, isFirstForTank, tankRowSpan };
     });
   }, [ba, tankiList, pengisianList]);
   const pengisianSuratJalanRows = useMemo(() => {
@@ -1343,10 +1366,7 @@ function DetailBAK3S({ match }) {
     const totalKonfirmasi = sumLiter(Array.from(konfirmasiMap.values()));
     const totalGross = sumLiter(grossList);
     const totalAir = sumLiter(airList);
-    const totalNett =
-      totalGross === null
-        ? null
-        : totalGross - (totalAir || 0);
+    const totalNett = totalGross === null ? null : totalGross - (totalAir || 0);
 
     const stage = (volumeLiter, satuan = "liter") => ({
       volume: satuan === "barrel" ? barrelFromLiter(volumeLiter) : volumeLiter,
@@ -1371,10 +1391,7 @@ function DetailBAK3S({ match }) {
       satuan: "barrel",
       barrel: baBongkarBarrel,
     };
-    const baBongkarKeBAK3S = getVolumeBongkarKeBAK3S(
-      ba,
-      pengisianList,
-    );
+    const baBongkarKeBAK3S = getVolumeBongkarKeBAK3S(ba, pengisianList);
     const bak3s = {
       volume: data?.produksi ?? null,
       satuan: "barrel",
@@ -1537,12 +1554,7 @@ function DetailBAK3S({ match }) {
       pengisianList.forEach((item) => {
         const tangkiId = item.tangkiId ?? item.tanki?.id;
         const ukuran = getUkuranForTanki(ba, tangkiId);
-        upsertTank(
-          tangkiId,
-          item.tanki,
-          ukuran.ukuranCairan,
-          ukuran.ukuranAir,
-        );
+        upsertTank(tangkiId, item.tanki, ukuran.ukuranCairan, ukuran.ukuranAir);
       });
       const baBongkarTotal = getTotalVolumeBABongkar(ba, pengisianList);
 
@@ -1780,10 +1792,7 @@ function DetailBAK3S({ match }) {
         "Catatan",
       ]);
       if (!uniqueKonfirmasi.length) {
-        addEmptySheetNote(
-          sheetKp,
-          "Tidak ada konfirmasi penerimaan terkait.",
-        );
+        addEmptySheetNote(sheetKp, "Tidak ada konfirmasi penerimaan terkait.");
       } else {
         uniqueKonfirmasi.forEach((kp, index) => {
           const sj = kp.suratJalan;
@@ -2135,7 +2144,9 @@ function DetailBAK3S({ match }) {
                     </Thead>
                     <Tbody>
                       <Tr>
-                        <Td whiteSpace="nowrap">{formatTanggal(data.tanggal)}</Td>
+                        <Td whiteSpace="nowrap">
+                          {formatTanggal(data.tanggal)}
+                        </Td>
                         <Td>{formatAngka(data.api)}</Td>
                         <Td>{formatAngka(data.BSNW)}</Td>
                         <Td>
@@ -2182,7 +2193,9 @@ function DetailBAK3S({ match }) {
                         <Td>{pengisianList.length}</Td>
                         <Td>
                           <VolumeBlock
-                            volume={getTotalVolumeBABongkar(ba, pengisianList).barrel}
+                            volume={
+                              getTotalVolumeBABongkar(ba, pengisianList).barrel
+                            }
                             satuan="barrel"
                           />
                         </Td>
@@ -2195,76 +2208,105 @@ function DetailBAK3S({ match }) {
 
               <SectionCard title="Tinggi Pengukuran Tangki">
                 {tinggiPengukuranRows.length === 0 ? (
-                  <EmptyText>Belum ada data tinggi pengukuran tangki.</EmptyText>
+                  <EmptyText>
+                    Belum ada data tinggi pengukuran tangki.
+                  </EmptyText>
                 ) : (
                   <>
                     <Text fontSize="sm" color="gray.600" mb={3}>
                       Pengisian Tanki dan BA Bongkar ditampilkan dalam cm.
                     </Text>
                     <Box overflowX="auto" maxW="100%">
-                      <Table size="sm" variant="simple" minW="1180px" bg="white">
+                      <Table
+                        size="sm"
+                        variant="simple"
+                        minW="1180px"
+                        bg="white"
+                      >
                         <Thead bg="white">
                           <Tr>
-                            <Th rowSpan={2} textTransform="capitalize">
+                            <Th rowSpan={3} textTransform="capitalize">
                               Tangki
                             </Th>
-                            <Th rowSpan={2} textTransform="capitalize">
+                            <Th rowSpan={3} textTransform="capitalize">
                               Pengisian
                             </Th>
-                            <Th colSpan={4}>
-                              Pengisian Tanki (cm)
-                            </Th>
-                            <Th colSpan={4}>
-                              BA Bongkar Tanki (cm)
-                            </Th>
+                            <Th colSpan={4}>Pengisian Tanki (cm)</Th>
+                            <Th colSpan={4}>BA Bongkar Tanki (cm)</Th>
                           </Tr>
                           <Tr>
-                            <Th textTransform="capitalize">Cairan awal</Th>
-                            <Th textTransform="capitalize">Air awal</Th>
-                            <Th textTransform="capitalize">Cairan akhir</Th>
-                            <Th textTransform="capitalize">Air akhir</Th>
-                            <Th textTransform="capitalize">Cairan</Th>
-                            <Th textTransform="capitalize">Air</Th>
-                            <Th textTransform="capitalize">Cairan akhir</Th>
-                            <Th textTransform="capitalize">Air akhir</Th>
+                            <Th colSpan={2}>Cairan</Th>
+                            <Th colSpan={2}>Air</Th>
+                            <Th colSpan={2}>Cairan</Th>
+                            <Th colSpan={2}>Air</Th>
+                          </Tr>
+                          <Tr>
+                            <Th textTransform="capitalize">Awal</Th>
+                            <Th textTransform="capitalize">Akhir</Th>
+                            <Th textTransform="capitalize">Awal</Th>
+                            <Th textTransform="capitalize">Akhir</Th>
+                            <Th textTransform="capitalize">Awal</Th>
+                            <Th textTransform="capitalize">Akhir</Th>
+                            <Th textTransform="capitalize">Awal</Th>
+                            <Th textTransform="capitalize">Akhir</Th>
                           </Tr>
                         </Thead>
                         <Tbody>
                           {tinggiPengukuranRows.map((row) => (
                             <Tr key={row.key}>
+                              {row.isFirstForTank && (
+                                <Td
+                                  rowSpan={row.tankRowSpan}
+                                  whiteSpace="nowrap"
+                                >
+                                  {row.tanki?.kode || `Tangki #${row.tangkiId}`}
+                                </Td>
+                              )}
                               <Td whiteSpace="nowrap">
-                                {row.tanki?.kode ||
-                                  `Tangki #${row.tangkiId}`}
-                              </Td>
-                              <Td whiteSpace="nowrap">
-                                {row.pengisian
-                                  ? `#${row.pengisian.id}`
-                                  : "-"}
+                                {row.pengisian ? `#${row.pengisian.id}` : "-"}
                               </Td>
                               <Td textAlign="left">
                                 {formatAngka(row.pengisian?.cairanAwal)}
                               </Td>
                               <Td textAlign="left">
-                                {formatAngka(row.pengisian?.airAwal)}
+                                {formatAngka(row.pengisian?.cairanAkhir)}
                               </Td>
                               <Td textAlign="left">
-                                {formatAngka(row.pengisian?.cairanAkhir)}
+                                {formatAngka(row.pengisian?.airAwal)}
                               </Td>
                               <Td textAlign="left">
                                 {formatAngka(row.pengisian?.airAkhir)}
                               </Td>
-                              <Td textAlign="left">
-                                {formatAngka(row.baValues.ukuranCairan)}
-                              </Td>
-                              <Td textAlign="left">
-                                {formatAngka(row.baValues.ukuranAir)}
-                              </Td>
-                              <Td textAlign="left">
-                                {formatAngka(row.baValues.ukuranCairanAkhir)}
-                              </Td>
-                              <Td textAlign="left">
-                                {formatAngka(row.baValues.ukuranAirAkhir)}
-                              </Td>
+                              {row.isFirstForTank && (
+                                <>
+                                  <Td
+                                    rowSpan={row.tankRowSpan}
+                                    textAlign="left"
+                                  >
+                                    {formatAngka(row.baValues.ukuranCairan)}
+                                  </Td>
+                                  <Td
+                                    rowSpan={row.tankRowSpan}
+                                    textAlign="left"
+                                  >
+                                    {formatAngka(
+                                      row.baValues.ukuranCairanAkhir,
+                                    )}
+                                  </Td>
+                                  <Td
+                                    rowSpan={row.tankRowSpan}
+                                    textAlign="left"
+                                  >
+                                    {formatAngka(row.baValues.ukuranAir)}
+                                  </Td>
+                                  <Td
+                                    rowSpan={row.tankRowSpan}
+                                    textAlign="left"
+                                  >
+                                    {formatAngka(row.baValues.ukuranAirAkhir)}
+                                  </Td>
+                                </>
+                              )}
                             </Tr>
                           ))}
                         </Tbody>
@@ -2301,7 +2343,10 @@ function DetailBAK3S({ match }) {
                     </Thead>
                     <Tbody>
                       {perubahanVolume.map((row, index) => (
-                        <Tr key={row.key} bg={row.highlight ? "orange.50" : undefined}>
+                        <Tr
+                          key={row.key}
+                          bg={row.highlight ? "orange.50" : undefined}
+                        >
                           <Td>{index + 1}</Td>
                           <Td fontWeight="semibold" whiteSpace="nowrap">
                             {row.tahap}
@@ -2461,8 +2506,8 @@ function DetailBAK3S({ match }) {
                                               : ""}
                                           </Text>
                                           <Text fontSize="xs">
-                                            Atas: {formatAngka(uji.hasilAtas)}{" "}
-                                            · Tengah:{" "}
+                                            Atas: {formatAngka(uji.hasilAtas)} ·
+                                            Tengah:{" "}
                                             {formatAngka(uji.hasilTengah)} ·
                                             Bawah: {formatAngka(uji.hasilBawah)}
                                           </Text>
@@ -2544,8 +2589,8 @@ function DetailBAK3S({ match }) {
                   </Stack>
                 ) : produksiPanel.sumurList.length === 0 ? (
                   <EmptyText>
-                    Tidak ada sumur minyak terkait. Pastikan BA Bongkar terhubung
-                    dengan pengisian tanki dan surat jalan mitra.
+                    Tidak ada sumur minyak terkait. Pastikan BA Bongkar
+                    terhubung dengan pengisian tanki dan surat jalan mitra.
                   </EmptyText>
                 ) : (
                   <>
@@ -2589,15 +2634,22 @@ function DetailBAK3S({ match }) {
                     )}
 
                     {sumurTidakValid.length > 0 && (
-                      <Alert status="error" borderRadius="md" mb={3} alignItems="flex-start">
+                      <Alert
+                        status="error"
+                        borderRadius="md"
+                        mb={3}
+                        alignItems="flex-start"
+                      >
                         <AlertIcon />
                         <Box flex="1">
                           <AlertDescription fontSize="sm">
                             Sumur berikut tidak valid untuk mitra terkait:{" "}
-                            {sumurTidakValid.map(labelSumurTidakValid).join(", ")}
-                            . Kosongkan produksinya, lalu simpan kembali. Produksi
-                            sumur lain, satuan, surat jalan, dan data BAK3S tidak
-                            diubah.
+                            {sumurTidakValid
+                              .map(labelSumurTidakValid)
+                              .join(", ")}
+                            . Kosongkan produksinya, lalu simpan kembali.
+                            Produksi sumur lain, satuan, surat jalan, dan data
+                            BAK3S tidak diubah.
                           </AlertDescription>
                           <Button
                             mt={3}
@@ -2660,10 +2712,7 @@ function DetailBAK3S({ match }) {
               berubah.
             </Text>
           </ModalBody>
-          <ModalFooter
-            flexDir={{ base: "column-reverse", sm: "row" }}
-            gap={2}
-          >
+          <ModalFooter flexDir={{ base: "column-reverse", sm: "row" }} gap={2}>
             <Button
               variant="outline"
               w={{ base: "full", sm: "auto" }}
