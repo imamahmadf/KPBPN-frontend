@@ -237,6 +237,37 @@ const formatVolumeBarrelLabel = (volume) => {
 
 const getPengisianList = (ba) => ba.pengisianTankis || [];
 
+const getOrderedPengisianForExport = (ba) =>
+  [...getPengisianList(ba)].sort((a, b) => {
+    const tankiIdA = a.tangkiId ?? a.tanki?.id;
+    const tankiIdB = b.tangkiId ?? b.tanki?.id;
+    const tankiKodeA = a.tanki?.kode || `Tangki #${tankiIdA}`;
+    const tankiKodeB = b.tanki?.kode || `Tangki #${tankiIdB}`;
+    const tankiOrder = String(tankiKodeA).localeCompare(
+      String(tankiKodeB),
+      "id",
+      { numeric: true, sensitivity: "base" },
+    );
+    if (tankiOrder !== 0) return tankiOrder;
+
+    const cairanA = a.cairanAwal;
+    const cairanB = b.cairanAwal;
+    const hasCairanA =
+      cairanA !== null &&
+      cairanA !== undefined &&
+      cairanA !== "" &&
+      Number.isFinite(Number(cairanA));
+    const hasCairanB =
+      cairanB !== null &&
+      cairanB !== undefined &&
+      cairanB !== "" &&
+      Number.isFinite(Number(cairanB));
+
+    if (hasCairanA !== hasCairanB) return hasCairanA ? -1 : 1;
+    if (!hasCairanA) return 0;
+    return Number(cairanB) - Number(cairanA);
+  });
+
 const getUkuranForTanki = (ba, tangkiId) => {
   const details = ba.BABongkarTankis || [];
   const match = details.find((detail) => detail.tangkiId === tangkiId);
@@ -1068,7 +1099,7 @@ const BABongkar = () => {
       };
 
       exportData.forEach((ba) => {
-        const pengisianList = getPengisianList(ba);
+        const pengisianList = getOrderedPengisianForExport(ba);
         const tankiTotals = getTankiTotals(getTankiUkuranRows(ba));
         const produksiBAK3S = formatAngka(ba.BAK3S?.produksi);
         const volumeAirBAK3S = formatAirBarrel(ba.BAK3S?.air);
