@@ -95,12 +95,28 @@ const formatAngka = (value) => {
   return formatVolumeNumber(angka);
 };
 
-const formatAirBarrel = (value) => {
-  if (value === null || value === undefined || value === "") return "-";
+const airToBarrel = (value) => {
+  if (value === null || value === undefined || value === "") return null;
   const air = Number(value);
-  if (!Number.isFinite(air)) return "-";
-  const volumeBarrel = roundVolumeNumber(air * 7.034, 3);
+  if (!Number.isFinite(air)) return null;
+  return roundVolumeNumber(air * 7.034, 3);
+};
+
+const formatAirBarrel = (value) => {
+  const volumeBarrel = airToBarrel(value);
   return volumeBarrel === null ? "-" : `${formatAngka(volumeBarrel)} barrel`;
+};
+
+const getTotalVolumeBAK3S = (produksi, air) => {
+  if (produksi === null || produksi === undefined || produksi === "") return null;
+  const produksiBarrel = Number(produksi);
+  if (!Number.isFinite(produksiBarrel)) return null;
+
+  const airBarrel = airToBarrel(air);
+  if (air !== null && air !== undefined && air !== "" && airBarrel === null) {
+    return null;
+  }
+  return roundVolumeNumber(produksiBarrel + (airBarrel || 0), 3);
 };
 
 const excelNumber = (value) => {
@@ -245,6 +261,23 @@ const getUkuranForTanki = (ba, tangkiId) => {
     ukuranAir: match?.ukuranAir ?? ba?.ukuranAir,
     ukuranCairanAkhir: match?.ukuranCairanAkhir,
     ukuranAirAkhir: match?.ukuranAirAkhir,
+  };
+};
+
+const getPengisianKendaraan = (pengisian) => {
+  const suratJalanList = (pengisian?.konfirmasiPenerimaans || [])
+    .map((konfirmasi) => konfirmasi?.suratJalan)
+    .filter(Boolean);
+  const uniqueLabels = (values) =>
+    [...new Set(values.filter(Boolean))].join(", ") || "-";
+
+  return {
+    supir: uniqueLabels(
+      suratJalanList.map((suratJalan) => suratJalan.supir?.nama),
+    ),
+    plat: uniqueLabels(
+      suratJalanList.map((suratJalan) => suratJalan.transportir?.plat),
+    ),
   };
 };
 
@@ -1258,11 +1291,13 @@ function DetailBAK3S({ match }) {
       }
 
       pengisianByTank.forEach((pengisian) => {
+        const kendaraan = getPengisianKendaraan(pengisian);
         rows.push({
           key: `pengisian-${pengisian.id}`,
           tangkiId,
           tanki,
           pengisian,
+          ...kendaraan,
           baValues,
         });
       });
@@ -1574,6 +1609,7 @@ function DetailBAK3S({ match }) {
         ["BSNW", formatAngka(data.BSNW)],
         ["Produksi BAK3S", volumeLabelExcel(data.produksi, "barrel")],
         ["SG", formatAngka(data.sg)],
+        ["Air BAK3S", formatAirBarrel(data.air)],
         ["Dibuat oleh", data.userKPBPN?.nama || "-"],
         ["Dokumen BAK3S", getDocumentName(data.dokumen) || "-"],
         ["ID BA Bongkar", ba?.id || "-"],
@@ -1966,6 +2002,52 @@ function DetailBAK3S({ match }) {
       }
       autofitWorksheet(sheetBaDetail);
 
+      const sheetTinggi = workbook.addWorksheet("Tinggi Pengukuran Tangki");
+      addExcelHeaderRow(sheetTinggi, [
+        "No",
+        "Tangki",
+        "ID Pengisian",
+        "Supir",
+        "Plat",
+        "Cairan Awal Pengisian (cm)",
+        "Cairan Akhir Pengisian (cm)",
+        "Air Awal Pengisian (cm)",
+        "Air Akhir Pengisian (cm)",
+        "Cairan Awal BA Bongkar (cm)",
+        "Cairan Akhir BA Bongkar (cm)",
+        "Air Awal BA Bongkar (cm)",
+        "Air Akhir BA Bongkar (cm)",
+      ]);
+      if (!tinggiPengukuranRows.length) {
+        addEmptySheetNote(
+          sheetTinggi,
+          "Tidak ada data tinggi pengukuran tangki.",
+        );
+      } else {
+        tinggiPengukuranRows.forEach((row, index) => {
+          addExcelDataRow(
+            sheetTinggi,
+            [
+              index + 1,
+              row.tanki?.kode || `Tangki #${row.tangkiId}`,
+              row.pengisian ? `#${row.pengisian.id}` : "-",
+              row.supir || "-",
+              row.plat || "-",
+              excelNumber(row.pengisian?.cairanAwal),
+              excelNumber(row.pengisian?.cairanAkhir),
+              excelNumber(row.pengisian?.airAwal),
+              excelNumber(row.pengisian?.airAkhir),
+              excelNumber(row.baValues.ukuranCairan),
+              excelNumber(row.baValues.ukuranCairanAkhir),
+              excelNumber(row.baValues.ukuranAir),
+              excelNumber(row.baValues.ukuranAirAkhir),
+            ],
+            [6, 7, 8, 9, 10, 11, 12, 13],
+          );
+        });
+      }
+      autofitWorksheet(sheetTinggi);
+
       const ujiLabList = ba?.ujiLabK3S || [];
       const sheetLab = workbook.addWorksheet("Uji Lab K3S");
       addExcelHeaderRow(sheetLab, [
@@ -2129,7 +2211,7 @@ function DetailBAK3S({ match }) {
             <Stack spacing={{ base: 4, md: 5 }}>
               <SectionCard title="Data BAK3S">
                 <Box overflowX="auto" maxW="100%">
-                  <Table size="sm" variant="simple" minW="820px" bg="white">
+                  <Table size="sm" variant="simple" minW="920px" bg="white">
                     <Thead bg="white">
                       <Tr>
                         <Th textTransform="capitalize">Tanggal</Th>
@@ -2138,6 +2220,7 @@ function DetailBAK3S({ match }) {
                         <Th textTransform="capitalize">Produksi</Th>
                         <Th textTransform="capitalize">SG</Th>
                         <Th textTransform="capitalize">Air (barrel)</Th>
+                        <Th textTransform="capitalize">Total volume</Th>
                         <Th textTransform="capitalize">Dibuat oleh</Th>
                         <Th textTransform="capitalize">Dokumen</Th>
                       </Tr>
@@ -2158,6 +2241,13 @@ function DetailBAK3S({ match }) {
                         </Td>
                         <Td>{formatAngka(data.sg)}</Td>
                         <Td>{formatAirBarrel(data.air)}</Td>
+                        <Td>
+                          <VolumeSummary
+                            volume={getTotalVolumeBAK3S(data.produksi, data.air)}
+                            satuan="barrel"
+                            compact={false}
+                          />
+                        </Td>
                         <Td>{data.userKPBPN?.nama || "-"}</Td>
                         <Td>{renderDokumen(data.dokumen)}</Td>
                       </Tr>
@@ -2220,7 +2310,7 @@ function DetailBAK3S({ match }) {
                       <Table
                         size="sm"
                         variant="simple"
-                        minW="1180px"
+                        minW="1400px"
                         bg="white"
                       >
                         <Thead bg="white">
@@ -2230,6 +2320,12 @@ function DetailBAK3S({ match }) {
                             </Th>
                             <Th rowSpan={3} textTransform="capitalize">
                               Pengisian
+                            </Th>
+                            <Th rowSpan={3} textTransform="capitalize">
+                              Supir
+                            </Th>
+                            <Th rowSpan={3} textTransform="capitalize">
+                              Plat
                             </Th>
                             <Th colSpan={4}>Pengisian Tanki (cm)</Th>
                             <Th colSpan={4}>BA Bongkar Tanki (cm)</Th>
@@ -2265,6 +2361,8 @@ function DetailBAK3S({ match }) {
                               <Td whiteSpace="nowrap">
                                 {row.pengisian ? `#${row.pengisian.id}` : "-"}
                               </Td>
+                              <Td>{row.supir || "-"}</Td>
+                              <Td whiteSpace="nowrap">{row.plat || "-"}</Td>
                               <Td textAlign="left">
                                 {formatAngka(row.pengisian?.cairanAwal)}
                               </Td>

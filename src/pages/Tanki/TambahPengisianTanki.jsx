@@ -35,6 +35,14 @@ import {
   Td,
   TableContainer,
   Badge,
+  Modal,
+  ModalOverlay,
+  ModalContent,
+  ModalHeader,
+  ModalCloseButton,
+  ModalBody,
+  ModalFooter,
+  useDisclosure,
 } from "@chakra-ui/react";
 import { useSelector } from "react-redux";
 import LayoutKPBPN from "../../Componets/KPBPN/LayoutKPBPN";
@@ -265,12 +273,14 @@ const MobileField = ({ label, children }) => (
 const TambahPengisianTanki = () => {
   const toast = useToast();
   const history = useHistory();
+  const confirmationModal = useDisclosure();
   const user = useSelector(userRedux);
   const [dataTanki, setDataTanki] = useState([]);
   const [dataSatuanVolume, setDataSatuanVolume] = useState([]);
   const [dataKonfirmasi, setDataKonfirmasi] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [calonNomorSurat, setCalonNomorSurat] = useState("");
 
   const fetchFormData = async () => {
     setIsLoading(true);
@@ -426,7 +436,33 @@ const TambahPengisianTanki = () => {
                 satuanVolumeId: getLiterSatuanId(dataSatuanVolume),
               }}
               validationSchema={pengisianSchema}
-              onSubmit={handleSubmit}
+              onSubmit={async (values) => {
+                try {
+                  const res = await axios.get(
+                    `${API_BASE}/tanki/get/calon-nomor-bast`,
+                    {
+                      params: {
+                        ids: values.ids.join(","),
+                        tanggal: values.tanggal,
+                      },
+                    },
+                  );
+                  setCalonNomorSurat(res.data.nomorSurat);
+                  confirmationModal.onOpen();
+                } catch (err) {
+                  console.error(err);
+                  toast({
+                    title: "Gagal menyiapkan nomor BAST",
+                    description:
+                      err.response?.data?.message ||
+                      err.response?.data?.error ||
+                      err.message,
+                    status: "error",
+                    duration: 4000,
+                    isClosable: true,
+                  });
+                }
+              }}
             >
               {({
                 values,
@@ -436,6 +472,8 @@ const TambahPengisianTanki = () => {
                 handleBlur,
                 setFieldValue,
                 setFieldTouched,
+                resetForm,
+                isSubmitting: isPreparingConfirmation,
               }) => {
                 const literSatuanId = getLiterSatuanId(dataSatuanVolume);
                 const updateCalculatedVolumes = (nextValues) => {
@@ -474,6 +512,9 @@ const TambahPengisianTanki = () => {
                 const selectedKonfirmasi = dataKonfirmasi.filter((item) =>
                   values.ids.includes(String(item.id)),
                 );
+                const selectedSatuanVolume = dataSatuanVolume.find(
+                  (item) => String(item.id) === String(values.satuanVolumeId),
+                )?.satuan;
                 const isAllSelected =
                   dataKonfirmasi.length > 0 &&
                   dataKonfirmasi.every((item) =>
@@ -503,6 +544,7 @@ const TambahPengisianTanki = () => {
                 };
 
                 return (
+                <>
                 <Form>
                   <VStack spacing={{ base: 4, md: 6 }} align="stretch" minW={0}>
                     <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={{ base: 3, md: 4 }}>
@@ -1141,7 +1183,7 @@ const TambahPengisianTanki = () => {
                         type="submit"
                         variant="primary"
                         w={{ base: "full", sm: "auto" }}
-                        isLoading={isSubmitting}
+                        isLoading={isSubmitting || isPreparingConfirmation}
                         isDisabled={dataKonfirmasi.length === 0}
                       >
                         Simpan
@@ -1149,6 +1191,158 @@ const TambahPengisianTanki = () => {
                     </Flex>
                   </VStack>
                 </Form>
+                <Modal
+                  isOpen={confirmationModal.isOpen}
+                  onClose={confirmationModal.onClose}
+                  size="2xl"
+                  scrollBehavior="inside"
+                  closeOnOverlayClick={!isSubmitting}
+                  closeOnEsc={!isSubmitting}
+                >
+                  <ModalOverlay />
+                  <ModalContent>
+                    <ModalHeader>Konfirmasi Data Pengisian Tanki</ModalHeader>
+                    <ModalCloseButton isDisabled={isSubmitting} />
+                    <ModalBody>
+                      <Text fontSize="sm" color="gray.600" mb={4}>
+                        Periksa kembali data berikut sebelum menyimpan.
+                      </Text>
+                      <VStack align="stretch" spacing={5}>
+                        <Box>
+                          <Heading size="sm" mb={3}>
+                            Informasi Pengisian
+                          </Heading>
+                          <SimpleGrid columns={{ base: 1, sm: 2 }} spacing={3}>
+                            <MobileField label="Calon Nomor Surat BAST">
+                              {calonNomorSurat || "-"}
+                            </MobileField>
+                            <MobileField label="Tanggal">
+                              {values.tanggal || "-"}
+                            </MobileField>
+                            <MobileField label="Jam">
+                              {values.jam || "-"}
+                            </MobileField>
+                            <MobileField label="Tangki">
+                              {selectedTanki?.kode || "-"}
+                            </MobileField>
+                            <MobileField label="Satuan Volume">
+                              {selectedSatuanVolume || "-"}
+                            </MobileField>
+                            <MobileField label="Gross">
+                              {formatAngka(values.gross)}{" "}
+                              {selectedSatuanVolume || ""}
+                            </MobileField>
+                            <MobileField label="Net">
+                              {formatAngka(values.net)}{" "}
+                              {selectedSatuanVolume || ""}
+                            </MobileField>
+                            <MobileField label="Kandungan Air">
+                              {formatAngka(values.kandunganAir)}{" "}
+                              {selectedSatuanVolume || ""}
+                            </MobileField>
+                            <MobileField label="BSW">
+                              {formatNilaiUnik(selectedKonfirmasi, "BSNW")}
+                            </MobileField>
+                            <MobileField label="Cairan Awal">
+                              {formatAngka(values.cairanAwal)} cm
+                            </MobileField>
+                            <MobileField label="Cairan Akhir">
+                              {formatAngka(values.cairanAkhir)} cm
+                            </MobileField>
+                            <MobileField label="Air Awal">
+                              {formatAngka(values.airAwal)} cm
+                            </MobileField>
+                            <MobileField label="Air Akhir">
+                              {formatAngka(values.airAkhir)} cm
+                            </MobileField>
+                            <MobileField label="Penampilan Visual">
+                              {values.penampilanVisual || "-"}
+                            </MobileField>
+                            <MobileField label="Warna">
+                              {values.warna || "-"}
+                            </MobileField>
+                            <MobileField label="API">
+                              {formatNilaiUnik(selectedKonfirmasi, "api")}
+                            </MobileField>
+                            <MobileField label="GS">
+                              {formatNilaiUnik(selectedKonfirmasi, "SG")}
+                            </MobileField>
+                            <MobileField label="Saksi">
+                              {values.saksi || "-"}
+                            </MobileField>
+                            <MobileField label="Catatan">
+                              {values.catatan || "-"}
+                            </MobileField>
+                          </SimpleGrid>
+                          <Text fontSize="xs" color="gray.500" mt={3}>
+                            Nomor ini merupakan perkiraan dan dapat berubah
+                            jika BAST lain tersimpan lebih dahulu.
+                          </Text>
+                        </Box>
+                        <Box>
+                          <Heading size="sm" mb={3}>
+                            Konfirmasi Penerimaan Dipilih
+                          </Heading>
+                          <VStack align="stretch" spacing={2}>
+                            {selectedKonfirmasi.map((item) => (
+                              <Box
+                                key={item.id}
+                                p={3}
+                                border="1px solid"
+                                borderColor="gray.200"
+                                borderRadius="md"
+                              >
+                                <Text fontWeight="semibold">
+                                  {item.nomor || "-"}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">
+                                  Surat Jalan: {item.suratJalan?.nomor || "-"}
+                                  {" | "}Mitra:{" "}
+                                  {item.suratJalan?.mitra?.nama || "-"}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">
+                                  Supir: {item.suratJalan?.supir?.nama || "-"}
+                                  {" | "}Plat kendaraan:{" "}
+                                  {item.suratJalan?.transportir?.plat || "-"}
+                                </Text>
+                                <Text fontSize="sm" color="gray.600">
+                                  Tanggal: {formatDate(item.tanggal)}
+                                  {" | "}Volume:{" "}
+                                  <VolumeMultiSatuan
+                                    volume={
+                                      item.volume ?? item.suratJalan?.volume
+                                    }
+                                    satuan={
+                                      item.suratJalan?.satuanVolume?.satuan ||
+                                      "Barrel"
+                                    }
+                                  />
+                                </Text>
+                              </Box>
+                            ))}
+                          </VStack>
+                        </Box>
+                      </VStack>
+                    </ModalBody>
+                    <ModalFooter gap={3}>
+                      <Button
+                        variant="outline"
+                        onClick={confirmationModal.onClose}
+                        isDisabled={isSubmitting}
+                      >
+                        Periksa Kembali
+                      </Button>
+                      <Button
+                        variant="primary"
+                        onClick={() => handleSubmit(values, { resetForm })}
+                        isLoading={isSubmitting}
+                      >
+                        Konfirmasi & Simpan
+                      </Button>
+                    </ModalFooter>
+                  </ModalContent>
+                </Modal>
+                </>
                 );
               }}
             </Formik>
