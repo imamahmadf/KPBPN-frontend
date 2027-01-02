@@ -191,6 +191,28 @@ const calcVolumeDifference = (volumeAwal, volumeAkhir) => {
   );
 };
 
+const calcSelisihProduksiBAK3S = (volumeCairan, bak3s) => {
+  if (
+    bak3s?.produksi === null ||
+    bak3s?.produksi === undefined ||
+    bak3s?.produksi === "" ||
+    bak3s?.air === null ||
+    bak3s?.air === undefined ||
+    bak3s?.air === ""
+  ) {
+    return null;
+  }
+
+  const produksi = Number(bak3s.produksi);
+  const air = Number(bak3s.air);
+  if (!Number.isFinite(produksi) || !Number.isFinite(air)) return null;
+
+  const volumeAirBarrel = roundVolumeNumber(air * 7.034, 3);
+  if (volumeAirBarrel === null) return null;
+
+  return calcVolumeDifference(volumeCairan, produksi + volumeAirBarrel);
+};
+
 const formatVolumeBarrelLabel = (volume) => {
   if (volume === null || volume === undefined) return "-";
   return `${formatVolumeNumber(volume)}`;
@@ -1984,7 +2006,7 @@ const BABongkar = () => {
     fetchDataBA();
   }, [page, tanggalAwal, tanggalAkhir, tangkiFilterId, baIdFilter]);
 
-  const colSpan = 24;
+  const colSpan = 25;
 
   const renderBaAksiButtons = (ba, isMobile = false) => (
     <Menu isLazy placement="bottom-end" strategy="fixed">
@@ -2217,6 +2239,7 @@ const BABongkar = () => {
                   {dataBA.map((ba, index) => {
                     const pengisianList = getPengisianList(ba);
                     const tankiRows = getTankiUkuranRows(ba);
+                    const tankiTotals = getTankiTotals(tankiRows);
 
                     return (
                       <Box
@@ -2265,6 +2288,14 @@ const BABongkar = () => {
                           <MobileField label="Volume Air BAK3S">
                             {formatAirBarrel(ba.BAK3S?.air)}
                           </MobileField>
+                          <MobileField label="Selisih (Volume Cairan - (Produksi BAK3S + Volume Air BAK3S))">
+                            {formatVolumeBarrelLabel(
+                              calcSelisihProduksiBAK3S(
+                                tankiTotals.volumeCairan,
+                                ba.BAK3S,
+                              ),
+                            )}
+                          </MobileField>
                         </SimpleGrid>
 
                         <Box mt={4}>{renderBaAksiButtons(ba, true)}</Box>
@@ -2286,7 +2317,7 @@ const BABongkar = () => {
                   <Spinner size="lg" color="kpbpn" />
                 </Center>
               ) : (
-                <Table size="sm" minW="2400px">
+                <Table size="sm" minW="2500px">
                   <Thead bg="gray.50">
                     <Tr>
                       <Th rowSpan={2}>No</Th>
@@ -2317,6 +2348,18 @@ const BABongkar = () => {
                       </Th>
                       <Th rowSpan={2} isNumeric>
                         Volume Air BAK3S (barrel)
+                      </Th>
+                      <Th
+                        rowSpan={2}
+                        isNumeric
+                        bg="orange.100"
+                        w="145px"
+                        minW="145px"
+                        maxW="145px"
+                        whiteSpace="normal"
+                        textAlign="center"
+                      >
+                        Selisih Volume Cairan - (Produksi BAK3S + Volume Air BAK3S) (barrel)
                       </Th>
                       <Th rowSpan={2}>Aksi</Th>
                     </Tr>
@@ -2692,6 +2735,19 @@ const BABongkar = () => {
                               </Td>
                               <Td verticalAlign="top" pt={3} isNumeric>
                                 {formatAirBarrel(ba.BAK3S?.air)}
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                bg="orange.50"
+                              >
+                                {formatVolumeBarrelLabel(
+                                  calcSelisihProduksiBAK3S(
+                                    tankiTotals.volumeCairan,
+                                    ba.BAK3S,
+                                  ),
+                                )}
                               </Td>
                               <Td verticalAlign="top" pt={3}>
                                 {renderBaAksiButtons(ba)}
