@@ -1207,6 +1207,89 @@ function DetailBAK3S({ match }) {
   const ba = data?.BABongkar;
   const tankiList = ba?.BABongkarTankis || [];
   const pengisianList = ba?.pengisianTankis || [];
+  const tinggiPengukuranRows = useMemo(() => {
+    const tankMap = new Map();
+    const addTank = (tangkiId, tanki) => {
+      if (tangkiId === null || tangkiId === undefined) return;
+      const key = String(tangkiId);
+      const existing = tankMap.get(key) || {};
+      tankMap.set(key, {
+        tangkiId,
+        tanki: existing.tanki || tanki,
+      });
+    };
+
+    tankiList.forEach((detail) => {
+      addTank(detail.tangkiId ?? detail.tanki?.id, detail.tanki);
+    });
+    pengisianList.forEach((item) => {
+      addTank(item.tangkiId ?? item.tanki?.id, item.tanki);
+    });
+
+    const rows = [];
+    tankMap.forEach(({ tangkiId, tanki }, key) => {
+      const pengisianByTank = pengisianList.filter(
+        (item) => String(item.tangkiId ?? item.tanki?.id) === key,
+      );
+      const detail = tankiList.find(
+        (item) => String(item.tangkiId ?? item.tanki?.id) === key,
+      );
+      const baValues = {
+        ukuranCairan: detail?.ukuranCairan ?? ba?.ukuranCairan,
+        ukuranAir: detail?.ukuranAir ?? ba?.ukuranAir,
+        ukuranCairanAkhir: detail?.ukuranCairanAkhir,
+        ukuranAirAkhir: detail?.ukuranAirAkhir,
+      };
+
+      if (pengisianByTank.length === 0) {
+        rows.push({
+          key: `tanki-${key}`,
+          tangkiId,
+          tanki,
+          pengisian: null,
+          baValues,
+        });
+        return;
+      }
+
+      pengisianByTank.forEach((pengisian) => {
+        rows.push({
+          key: `pengisian-${pengisian.id}`,
+          tangkiId,
+          tanki,
+          pengisian,
+          baValues,
+        });
+      });
+    });
+
+    return rows.sort((a, b) => {
+      const kodeA = a.tanki?.kode || `Tangki #${a.tangkiId}`;
+      const kodeB = b.tanki?.kode || `Tangki #${b.tangkiId}`;
+      const tankiOrder = String(kodeA).localeCompare(String(kodeB), "id", {
+        numeric: true,
+        sensitivity: "base",
+      });
+      if (tankiOrder !== 0) return tankiOrder;
+
+      const cairanA = a.pengisian?.cairanAwal;
+      const cairanB = b.pengisian?.cairanAwal;
+      const hasCairanA =
+        cairanA !== null &&
+        cairanA !== undefined &&
+        cairanA !== "" &&
+        Number.isFinite(Number(cairanA));
+      const hasCairanB =
+        cairanB !== null &&
+        cairanB !== undefined &&
+        cairanB !== "" &&
+        Number.isFinite(Number(cairanB));
+
+      if (hasCairanA !== hasCairanB) return hasCairanA ? -1 : 1;
+      if (!hasCairanA) return 0;
+      return Number(cairanB) - Number(cairanA);
+    });
+  }, [ba, tankiList, pengisianList]);
   const pengisianSuratJalanRows = useMemo(() => {
     const rows = [];
     pengisianList.forEach((pt) => {
@@ -2108,6 +2191,87 @@ function DetailBAK3S({ match }) {
                     </Tbody>
                   </Table>
                 </Box>
+              </SectionCard>
+
+              <SectionCard title="Tinggi Pengukuran Tangki">
+                {tinggiPengukuranRows.length === 0 ? (
+                  <EmptyText>Belum ada data tinggi pengukuran tangki.</EmptyText>
+                ) : (
+                  <>
+                    <Text fontSize="sm" color="gray.600" mb={3}>
+                      Pengisian Tanki dan BA Bongkar ditampilkan dalam cm.
+                    </Text>
+                    <Box overflowX="auto" maxW="100%">
+                      <Table size="sm" variant="simple" minW="1180px" bg="white">
+                        <Thead bg="white">
+                          <Tr>
+                            <Th rowSpan={2} textTransform="capitalize">
+                              Tangki
+                            </Th>
+                            <Th rowSpan={2} textTransform="capitalize">
+                              Pengisian
+                            </Th>
+                            <Th colSpan={4}>
+                              Pengisian Tanki (cm)
+                            </Th>
+                            <Th colSpan={4}>
+                              BA Bongkar Tanki (cm)
+                            </Th>
+                          </Tr>
+                          <Tr>
+                            <Th textTransform="capitalize">Cairan awal</Th>
+                            <Th textTransform="capitalize">Air awal</Th>
+                            <Th textTransform="capitalize">Cairan akhir</Th>
+                            <Th textTransform="capitalize">Air akhir</Th>
+                            <Th textTransform="capitalize">Cairan</Th>
+                            <Th textTransform="capitalize">Air</Th>
+                            <Th textTransform="capitalize">Cairan akhir</Th>
+                            <Th textTransform="capitalize">Air akhir</Th>
+                          </Tr>
+                        </Thead>
+                        <Tbody>
+                          {tinggiPengukuranRows.map((row) => (
+                            <Tr key={row.key}>
+                              <Td whiteSpace="nowrap">
+                                {row.tanki?.kode ||
+                                  `Tangki #${row.tangkiId}`}
+                              </Td>
+                              <Td whiteSpace="nowrap">
+                                {row.pengisian
+                                  ? `#${row.pengisian.id}`
+                                  : "-"}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.pengisian?.cairanAwal)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.pengisian?.airAwal)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.pengisian?.cairanAkhir)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.pengisian?.airAkhir)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.baValues.ukuranCairan)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.baValues.ukuranAir)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.baValues.ukuranCairanAkhir)}
+                              </Td>
+                              <Td textAlign="left">
+                                {formatAngka(row.baValues.ukuranAirAkhir)}
+                              </Td>
+                            </Tr>
+                          ))}
+                        </Tbody>
+                      </Table>
+                    </Box>
+                  </>
+                )}
               </SectionCard>
 
               <SectionCard title="Perubahan Volume Minyak">

@@ -2286,39 +2286,62 @@ const BABongkar = () => {
                   <Spinner size="lg" color="kpbpn" />
                 </Center>
               ) : (
-                <Table size="sm" minW="2800px">
+                <Table size="sm" minW="2400px">
                   <Thead bg="gray.50">
                     <Tr>
-                      <Th>No</Th>
-                      <Th>Tanggal</Th>
-                      <Th>Tanki</Th>
-                      <Th isNumeric>Ukuran Cairan (cm)</Th>
-                      <Th isNumeric>Ukuran Air (cm)</Th>
-                      <Th isNumeric>Ukuran Minyak (cm)</Th>
-                      <Th isNumeric>Ukuran Cairan Akhir (cm)</Th>
-                      <Th isNumeric>Ukuran Air Akhir (cm)</Th>
-                      <Th isNumeric>Ukuran Minyak Akhir (cm)</Th>
-                      <Th isNumeric>Factor Tank</Th>
-                      <Th isNumeric>Volume Cairan (barrel)</Th>
-                      <Th isNumeric>Volume Air (barrel)</Th>
-                      <Th isNumeric>Volume Minyak (barrel)</Th>
-                      <Th isNumeric>Volume Cairan Akhir (barrel)</Th>
-                      <Th isNumeric>Volume Air Akhir (barrel)</Th>
-                      <Th isNumeric>Volume Minyak Akhir (barrel)</Th>
+                      <Th rowSpan={2}>No</Th>
+                      <Th rowSpan={2}>Tanggal</Th>
+                      <Th rowSpan={2}>Tanki</Th>
+                      <Th colSpan={3} textAlign="center">
+                        Ukuran Awal (cm)
+                      </Th>
+                      <Th colSpan={3} textAlign="center">
+                        Ukuran Akhir (cm)
+                      </Th>
+                      <Th rowSpan={2} isNumeric>
+                        Factor Tank
+                      </Th>
+                      <Th colSpan={3} textAlign="center">
+                        Volume Awal (barrel)
+                      </Th>
+                      <Th colSpan={3} textAlign="center">
+                        Volume Akhir (barrel)
+                      </Th>
+                      <Th colSpan={3} textAlign="center" bg="orange.100">
+                        Selisih Volume (barrel)
+                      </Th>
+                      <Th rowSpan={2}>Jumlah Pengisian</Th>
+                      <Th rowSpan={2}>Dibuat oleh</Th>
+                      <Th rowSpan={2} isNumeric>
+                        Produksi BAK3S
+                      </Th>
+                      <Th rowSpan={2} isNumeric>
+                        Volume Air BAK3S (barrel)
+                      </Th>
+                      <Th rowSpan={2}>Aksi</Th>
+                    </Tr>
+                    <Tr>
+                      <Th isNumeric>Cairan</Th>
+                      <Th isNumeric>Air</Th>
+                      <Th isNumeric>Minyak</Th>
+                      <Th isNumeric>Cairan</Th>
+                      <Th isNumeric>Air</Th>
+                      <Th isNumeric>Minyak</Th>
+                      <Th isNumeric>Cairan</Th>
+                      <Th isNumeric>Air</Th>
+                      <Th isNumeric>Minyak</Th>
+                      <Th isNumeric>Cairan</Th>
+                      <Th isNumeric>Air</Th>
+                      <Th isNumeric>Minyak</Th>
                       <Th isNumeric bg="orange.100">
-                        Selisih Volume Cairan (barrel)
+                        Cairan
                       </Th>
                       <Th isNumeric bg="orange.100">
-                        Selisih Volume Air (barrel)
+                        Air
                       </Th>
                       <Th isNumeric bg="orange.100">
-                        Selisih Volume Minyak (barrel)
+                        Minyak
                       </Th>
-                      <Th>Jumlah Pengisian</Th>
-                      <Th>Dibuat oleh</Th>
-                      <Th isNumeric>Produksi BAK3S</Th>
-                      <Th isNumeric>Volume Air BAK3S (barrel)</Th>
-                      <Th>Aksi</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
