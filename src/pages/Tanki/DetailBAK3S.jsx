@@ -1544,7 +1544,7 @@ function DetailBAK3S({ match }) {
       ringkasan.getColumn(1).width = 32;
       ringkasan.getColumn(2).width = 36;
 
-      const alur = workbook.addWorksheet("Alur Pengiriman");
+      const alur = workbook.addWorksheet("Pengisian Tanki SJ Penerimaan");
       addExcelHeaderRow(alur, [
         "No",
         "Nomor Surat Jalan",
@@ -1561,6 +1561,7 @@ function DetailBAK3S({ match }) {
         "Volume Diterima (Barrel)",
         "Petugas PK",
         "Petugas Lab",
+        "Uji Lab Mobil",
         "API Konfirmasi",
         "BSNW Konfirmasi",
         "Tanki",
@@ -1584,6 +1585,19 @@ function DetailBAK3S({ match }) {
             sj?.satuanVolume?.satuan || kp?.satuanVolume?.satuan || "Barrel";
           const satuanPt = pt.satuanVolume?.satuan || "Barrel";
           const catatan = [kp?.catatan, pt.catatan].filter(Boolean).join(" • ");
+          const ujiLabMobil = [...(kp?.ujiLabMobils || [])]
+            .sort(
+              (a, b) =>
+                new Date(a.createdAt || 0).getTime() -
+                new Date(b.createdAt || 0).getTime(),
+            )
+            .map((uji, ujiIndex) => {
+              const waktuUji = uji.createdAt
+                ? ` (${formatTanggal(uji.createdAt)} ${formatJam(uji.createdAt)})`
+                : "";
+              return `Uji #${ujiIndex + 1}${waktuUji}: Atas ${formatAngka(uji.hasilAtas)} | Tengah ${formatAngka(uji.hasilTengah)} | Bawah ${formatAngka(uji.hasilBawah)} | SG ${formatAngka(uji.sg)} | API ${formatAngka(uji.api)}`;
+            })
+            .join("\n");
           addExcelDataRow(
             alur,
             [
@@ -1602,6 +1616,7 @@ function DetailBAK3S({ match }) {
               volumeBarrelExcel(kp?.volume, satuanSj),
               kp?.userPK?.nama || "-",
               kp?.userLab?.nama || "-",
+              ujiLabMobil || "-",
               excelNumber(kp?.api),
               excelNumber(kp?.BSNW),
               pt.tanki?.kode || (pt.id ? `#${pt.id}` : "-"),
@@ -1615,7 +1630,7 @@ function DetailBAK3S({ match }) {
               pt.saksi || "-",
               catatan || "-",
             ],
-            [6, 13, 16, 17, 22, 24, 25],
+            [6, 13, 17, 18, 23, 25, 26],
           );
         });
       }
@@ -1778,6 +1793,31 @@ function DetailBAK3S({ match }) {
 
       const sheetBa = workbook.addWorksheet("BA Bongkar");
       addExcelHeaderRow(sheetBa, [
+        "ID BA",
+        "Tanggal",
+        "Tangki",
+        "Mitra terkait",
+        "Jumlah pengisian",
+        "Total volume",
+        "Dibuat oleh",
+      ]);
+      addExcelDataRow(
+        sheetBa,
+        [
+          ba?.id ? `BA #${ba.id}` : "-",
+          formatTanggal(ba?.tanggal),
+          tankiLabels,
+          relatedMitraLabel,
+          pengisianList.length,
+          volumeLabelExcel(baBongkarTotal.barrel, "barrel"),
+          ba?.userKPBPN?.nama || "-",
+        ],
+        [5],
+      );
+      autofitWorksheet(sheetBa);
+
+      const sheetBaDetail = workbook.addWorksheet("Detail Tanki BA Bongkar");
+      addExcelHeaderRow(sheetBaDetail, [
         "No",
         "ID BA",
         "Tanggal",
@@ -1791,18 +1831,22 @@ function DetailBAK3S({ match }) {
       ]);
       const tankRows = [...tankMap.entries()];
       if (!tankRows.length) {
-        addExcelDataRow(sheetBa, [
-          1,
-          ba?.id || "-",
-          formatTanggal(ba?.tanggal),
-          tankiLabels,
-          excelNumber(ba?.ukuranCairan),
-          excelNumber(ba?.ukuranAir),
-          "-",
-          baBongkarTotal.barrel ?? "",
-          volumeLabelExcel(baBongkarTotal.barrel, "barrel"),
-          ba?.userKPBPN?.nama || "-",
-        ], [5, 6, 8]);
+        addExcelDataRow(
+          sheetBaDetail,
+          [
+            1,
+            ba?.id || "-",
+            formatTanggal(ba?.tanggal),
+            tankiLabels,
+            excelNumber(ba?.ukuranCairan),
+            excelNumber(ba?.ukuranAir),
+            "-",
+            baBongkarTotal.barrel ?? "",
+            volumeLabelExcel(baBongkarTotal.barrel, "barrel"),
+            ba?.userKPBPN?.nama || "-",
+          ],
+          [5, 6, 8],
+        );
       } else {
         tankRows.forEach(([tangkiId, tank], index) => {
           const volume = calcVolumeBarrel(
@@ -1811,7 +1855,7 @@ function DetailBAK3S({ match }) {
             tank.factorTank,
           );
           addExcelDataRow(
-            sheetBa,
+            sheetBaDetail,
             [
               index + 1,
               ba?.id || "-",
@@ -1828,7 +1872,7 @@ function DetailBAK3S({ match }) {
           );
         });
       }
-      autofitWorksheet(sheetBa);
+      autofitWorksheet(sheetBaDetail);
 
       const ujiLabList = ba?.ujiLabK3S || [];
       const sheetLab = workbook.addWorksheet("Uji Lab K3S");
@@ -2146,7 +2190,7 @@ function DetailBAK3S({ match }) {
                   </EmptyText>
                 ) : (
                   <Box overflowX="auto" maxW="100%">
-                    <Table size="sm" variant="simple" minW="1480px" bg="white">
+                    <Table size="sm" variant="simple" minW="1640px" bg="white">
                       <Thead bg="white">
                         <Tr>
                           <Th textTransform="capitalize">No.</Th>
@@ -2161,6 +2205,7 @@ function DetailBAK3S({ match }) {
                           <Th textTransform="capitalize">Volume Diterima</Th>
                           <Th textTransform="capitalize">Petugas PK</Th>
                           <Th textTransform="capitalize">Petugas Lab</Th>
+                          <Th textTransform="capitalize">Uji Lab Mobil</Th>
                           <Th textTransform="capitalize">API</Th>
                           <Th textTransform="capitalize">BSNW</Th>
                           <Th textTransform="capitalize">Tanki</Th>
@@ -2231,6 +2276,43 @@ function DetailBAK3S({ match }) {
                               </Td>
                               <Td>{kp?.userPK?.nama || "-"}</Td>
                               <Td>{kp?.userLab?.nama || "-"}</Td>
+                              <Td minW="240px">
+                                {(kp?.ujiLabMobils || []).length ? (
+                                  <Stack spacing={2}>
+                                    {[...kp.ujiLabMobils]
+                                      .sort(
+                                        (a, b) =>
+                                          new Date(a.createdAt || 0).getTime() -
+                                          new Date(b.createdAt || 0).getTime(),
+                                      )
+                                      .map((uji, ujiIndex) => (
+                                        <Box key={uji.id || ujiIndex}>
+                                          <Text
+                                            fontSize="xs"
+                                            fontWeight="semibold"
+                                          >
+                                            Uji #{ujiIndex + 1}
+                                            {uji.createdAt
+                                              ? ` · ${formatTanggal(uji.createdAt)} ${formatJam(uji.createdAt)}`
+                                              : ""}
+                                          </Text>
+                                          <Text fontSize="xs">
+                                            Atas: {formatAngka(uji.hasilAtas)}{" "}
+                                            · Tengah:{" "}
+                                            {formatAngka(uji.hasilTengah)} ·
+                                            Bawah: {formatAngka(uji.hasilBawah)}
+                                          </Text>
+                                          <Text fontSize="xs">
+                                            SG: {formatAngka(uji.sg)} · API:{" "}
+                                            {formatAngka(uji.api)}
+                                          </Text>
+                                        </Box>
+                                      ))}
+                                  </Stack>
+                                ) : (
+                                  "-"
+                                )}
+                              </Td>
                               <Td>{formatAngka(kp?.api)}</Td>
                               <Td>{formatAngka(kp?.BSNW)}</Td>
                               <Td whiteSpace="nowrap">

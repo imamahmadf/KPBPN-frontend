@@ -135,6 +135,9 @@ const parseUkuranBA = (ukuranCairan, ukuranAir) => {
   return { uMin };
 };
 
+const getUkuranMinyak = (ukuranCairan, ukuranAir) =>
+  parseUkuranBA(ukuranCairan, ukuranAir).uMin;
+
 const calcVolumeBarrel = (ukuranCairan, ukuranAir, factorTank) => {
   const { uMin } = parseUkuranBA(ukuranCairan, ukuranAir);
   const factor = Number(factorTank);
@@ -142,26 +145,27 @@ const calcVolumeBarrel = (ukuranCairan, ukuranAir, factorTank) => {
   return Math.round((uMin * factor + Number.EPSILON) * 1000) / 1000;
 };
 
-const calcVolumeAkhirBarrel = (ukuranCairanAkhir, factorTank) => {
-  if (
-    ukuranCairanAkhir === null ||
-    ukuranCairanAkhir === undefined ||
-    ukuranCairanAkhir === ""
-  ) {
-    return null;
-  }
-
+const calcVolumeAkhirBarrel = (
+  ukuranCairanAkhir,
+  ukuranAirAkhir,
+  factorTank,
+) => {
+  const { uMin } = parseUkuranBA(ukuranCairanAkhir, ukuranAirAkhir);
   const cairanAkhir = Number(ukuranCairanAkhir);
+  const airAkhir = Number(ukuranAirAkhir);
   const factor = Number(factorTank);
   if (
+    uMin === null ||
     !Number.isFinite(cairanAkhir) ||
     cairanAkhir < 0 ||
+    !Number.isFinite(airAkhir) ||
+    airAkhir < 0 ||
     !Number.isFinite(factor) ||
     factor < 0
   ) {
     return null;
   }
-  return Math.round((cairanAkhir * factor + Number.EPSILON) * 1000) / 1000;
+  return Math.round((uMin * factor + Number.EPSILON) * 1000) / 1000;
 };
 
 const formatVolumeBarrelLabel = (volume) => {
@@ -199,10 +203,19 @@ const getTankiUkuranRows = (ba) => {
       factorTank,
       ukuranCairan: ukuran.ukuranCairan,
       ukuranAir: ukuran.ukuranAir,
+      ukuranMinyak: getUkuranMinyak(
+        ukuran.ukuranCairan,
+        ukuran.ukuranAir,
+      ),
       ukuranCairanAkhir: ukuran.ukuranCairanAkhir,
       ukuranAirAkhir: ukuran.ukuranAirAkhir,
+      ukuranMinyakAkhir: getUkuranMinyak(
+        ukuran.ukuranCairanAkhir,
+        ukuran.ukuranAirAkhir,
+      ),
       volumeAkhir: calcVolumeAkhirBarrel(
         ukuran.ukuranCairanAkhir,
+        ukuran.ukuranAirAkhir,
         factorTank,
       ),
       volume: calcVolumeBarrel(
@@ -228,8 +241,10 @@ const getTankiUkuranRows = (ba) => {
         factorTank: null,
         ukuranCairan: ba?.ukuranCairan,
         ukuranAir: ba?.ukuranAir,
+        ukuranMinyak: getUkuranMinyak(ba?.ukuranCairan, ba?.ukuranAir),
         ukuranCairanAkhir: null,
         ukuranAirAkhir: null,
+        ukuranMinyakAkhir: null,
         volumeAkhir: null,
         volume: calcVolumeBarrel(ba?.ukuranCairan, ba?.ukuranAir, null),
       },
@@ -237,6 +252,38 @@ const getTankiUkuranRows = (ba) => {
   }
 
   return [...tankMap.values()];
+};
+
+const getTankiTotals = (rows) => {
+  const fields = [
+    "ukuranCairan",
+    "ukuranAir",
+    "ukuranMinyak",
+    "ukuranCairanAkhir",
+    "ukuranAirAkhir",
+    "ukuranMinyakAkhir",
+    "volume",
+    "volumeAkhir",
+  ];
+
+  return fields.reduce((totals, field) => {
+    let total = 0;
+    let hasValue = false;
+
+    rows.forEach((row) => {
+      const value = row[field];
+      if (value === null || value === undefined || value === "") return;
+      const number = Number(value);
+      if (!Number.isFinite(number)) return;
+      total += number;
+      hasValue = true;
+    });
+
+    totals[field] = hasValue
+      ? Math.round((total + Number.EPSILON) * 1000) / 1000
+      : null;
+    return totals;
+  }, {});
 };
 
 const formatUkuranColumn = (ba, field) => {
@@ -285,6 +332,8 @@ const TankiMetricList = ({
   getValue,
   isNumeric = false,
   isLabel = false,
+  totalValue,
+  showTotal = false,
 }) => {
   if (!rows?.length) {
     return (
@@ -314,6 +363,25 @@ const TankiMetricList = ({
           </Text>
         </Flex>
       ))}
+      {showTotal && (
+        <Flex
+          minH={TANKI_ROW_MIN_H}
+          align="center"
+          justify={isNumeric ? "flex-end" : "flex-start"}
+          w="full"
+          borderTopWidth="1px"
+          borderColor="gray.300"
+        >
+          <Text
+            fontSize="sm"
+            fontWeight="bold"
+            whiteSpace="nowrap"
+            noOfLines={1}
+          >
+            {isLabel ? "TOTAL" : totalValue ?? "-"}
+          </Text>
+        </Flex>
+      )}
     </VStack>
   );
 };
@@ -327,6 +395,8 @@ const TankiUkuranMiniTable = ({ rows }) => {
     );
   }
 
+  const totals = getTankiTotals(rows);
+
   return (
     <Box overflowX="auto" borderWidth="1px" borderRadius="md" bg="gray.50">
       <Table size="sm" variant="simple">
@@ -335,8 +405,10 @@ const TankiUkuranMiniTable = ({ rows }) => {
             <Th>Tanki</Th>
             <Th isNumeric>Cairan (cm)</Th>
             <Th isNumeric>Air (cm)</Th>
+            <Th isNumeric>Minyak (cm)</Th>
             <Th isNumeric>Cairan akhir (cm)</Th>
             <Th isNumeric>Air akhir (cm)</Th>
+            <Th isNumeric>Minyak akhir (cm)</Th>
             <Th isNumeric>Factor</Th>
             <Th isNumeric>Volume</Th>
             <Th isNumeric>Volume akhir</Th>
@@ -359,10 +431,16 @@ const TankiUkuranMiniTable = ({ rows }) => {
                   : formatAngka(row.ukuranAir)}
               </Td>
               <Td isNumeric whiteSpace="nowrap">
+                {formatAngka(row.ukuranMinyak)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
                 {formatAngka(row.ukuranCairanAkhir)}
               </Td>
               <Td isNumeric whiteSpace="nowrap">
                 {formatAngka(row.ukuranAirAkhir)}
+              </Td>
+              <Td isNumeric whiteSpace="nowrap">
+                {formatAngka(row.ukuranMinyakAkhir)}
               </Td>
               <Td isNumeric whiteSpace="nowrap">
                 {formatFactorTank(row.factorTank)}
@@ -375,6 +453,18 @@ const TankiUkuranMiniTable = ({ rows }) => {
               </Td>
             </Tr>
           ))}
+          <Tr bg="gray.100" fontWeight="bold">
+            <Td>TOTAL</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranCairan)}</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranAir)}</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranMinyak)}</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranCairanAkhir)}</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranAirAkhir)}</Td>
+            <Td isNumeric>{formatAngka(totals.ukuranMinyakAkhir)}</Td>
+            <Td />
+            <Td isNumeric>{formatVolumeBarrelLabel(totals.volume)}</Td>
+            <Td isNumeric>{formatVolumeBarrelLabel(totals.volumeAkhir)}</Td>
+          </Tr>
         </Tbody>
       </Table>
     </Box>
@@ -752,6 +842,10 @@ const BABongkar = () => {
         "Dibuat oleh",
         "Ukuran Cairan (cm)",
         "Ukuran Air (cm)",
+        "Ukuran Minyak (cm)",
+        "Ukuran Cairan Akhir (cm)",
+        "Ukuran Air Akhir (cm)",
+        "Ukuran Minyak Akhir (cm)",
         "Factor Tank",
         "Volume (barrel)",
         "Volume Akhir (barrel)",
@@ -775,6 +869,34 @@ const BABongkar = () => {
       });
 
       let rowNumber = 1;
+      const addTotalRow = (ba) => {
+        const totals = getTankiTotals(getTankiUkuranRows(ba));
+        const totalRow = worksheet.addRow([
+          `TOTAL BA #${ba.id}`,
+          "",
+          "",
+          "",
+          formatAngka(totals.ukuranCairan),
+          formatAngka(totals.ukuranAir),
+          formatAngka(totals.ukuranMinyak),
+          formatAngka(totals.ukuranCairanAkhir),
+          formatAngka(totals.ukuranAirAkhir),
+          formatAngka(totals.ukuranMinyakAkhir),
+          "",
+          formatVolumeBarrelLabel(totals.volume),
+          formatVolumeBarrelLabel(totals.volumeAkhir),
+        ]);
+        totalRow.eachCell((cell) => {
+          cell.style = dataStyle;
+          cell.font = { bold: true };
+          cell.fill = {
+            type: "pattern",
+            pattern: "solid",
+            fgColor: { argb: "E2E8F0" },
+          };
+        });
+      };
+
       exportData.forEach((ba) => {
         const pengisianList = getPengisianList(ba);
 
@@ -786,6 +908,10 @@ const BABongkar = () => {
             getPembuatNama(ba),
             formatUkuranColumn(ba, "ukuranCairan"),
             formatUkuranColumn(ba, "ukuranAir"),
+            formatUkuranColumn(ba, "ukuranMinyak"),
+            formatUkuranColumn(ba, "ukuranCairanAkhir"),
+            formatUkuranColumn(ba, "ukuranAirAkhir"),
+            formatUkuranColumn(ba, "ukuranMinyakAkhir"),
             getUniqueFactorTankLabels(ba),
             getVolumeLabelsForBA(ba),
             getVolumeAkhirLabelsForBA(ba),
@@ -805,6 +931,7 @@ const BABongkar = () => {
           dataRow.eachCell((cell) => {
             cell.style = dataStyle;
           });
+          addTotalRow(ba);
           rowNumber += 1;
           return;
         }
@@ -821,7 +948,16 @@ const BABongkar = () => {
           );
           const volumeAkhirBarrel = calcVolumeAkhirBarrel(
             ukuran.ukuranCairanAkhir,
+            ukuran.ukuranAirAkhir,
             item.tanki?.factorTank,
+          );
+          const ukuranMinyak = getUkuranMinyak(
+            ukuran.ukuranCairan,
+            ukuran.ukuranAir,
+          );
+          const ukuranMinyakAkhir = getUkuranMinyak(
+            ukuran.ukuranCairanAkhir,
+            ukuran.ukuranAirAkhir,
           );
 
           const dataRow = worksheet.addRow([
@@ -831,6 +967,10 @@ const BABongkar = () => {
             pengisianIndex === 0 ? getPembuatNama(ba) : "",
             ukuran.ukuranCairan ?? "-",
             ukuran.ukuranAir ?? "-",
+            ukuranMinyak ?? "-",
+            ukuran.ukuranCairanAkhir ?? "-",
+            ukuran.ukuranAirAkhir ?? "-",
+            ukuranMinyakAkhir ?? "-",
             formatFactorTank(item.tanki?.factorTank),
             formatVolumeBarrelLabel(volumeBarrel),
             formatVolumeBarrelLabel(volumeAkhirBarrel),
@@ -852,6 +992,7 @@ const BABongkar = () => {
           });
         });
 
+        addTotalRow(ba);
         rowNumber += 1;
       });
 
@@ -1690,7 +1831,7 @@ const BABongkar = () => {
     fetchDataBA();
   }, [page, tanggalAwal, tanggalAkhir, tangkiFilterId, baIdFilter]);
 
-  const colSpan = 16;
+  const colSpan = 18;
 
   const renderBaAksiButtons = (ba, isMobile = false) => (
     <Menu isLazy placement="bottom-end" strategy="fixed">
@@ -2125,7 +2266,7 @@ const BABongkar = () => {
                   <Spinner size="lg" color="kpbpn" />
                 </Center>
               ) : (
-                <Table size="sm" minW="1750px">
+                <Table size="sm" minW="1950px">
                   <Thead bg="gray.50">
                     <Tr>
                       <Th w="40px" />
@@ -2135,8 +2276,10 @@ const BABongkar = () => {
                       <Th>Tanki</Th>
                       <Th isNumeric>Ukuran Cairan (cm)</Th>
                       <Th isNumeric>Ukuran Air (cm)</Th>
+                      <Th isNumeric>Ukuran Minyak (cm)</Th>
                       <Th isNumeric>Ukuran Cairan Akhir (cm)</Th>
                       <Th isNumeric>Ukuran Air Akhir (cm)</Th>
+                      <Th isNumeric>Ukuran Minyak Akhir (cm)</Th>
                       <Th isNumeric>Factor Tank</Th>
                       <Th isNumeric>Volume (barrel)</Th>
                       <Th isNumeric>Volume Akhir (barrel)</Th>
@@ -2159,6 +2302,7 @@ const BABongkar = () => {
                       dataBA.map((ba, index) => {
                         const pengisianList = getPengisianList(ba);
                         const tankiRows = getTankiUkuranRows(ba);
+                        const tankiTotals = getTankiTotals(tankiRows);
                         const isExpanded = expandedIds.includes(ba.id);
 
                         return (
@@ -2193,7 +2337,11 @@ const BABongkar = () => {
                                 {formatDate(ba.tanggal)}
                               </Td>
                               <Td verticalAlign="top" pt={3} whiteSpace="nowrap">
-                                <TankiMetricList rows={tankiRows} isLabel />
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isLabel
+                                  showTotal
+                                />
                               </Td>
                               <Td
                                 verticalAlign="top"
@@ -2210,6 +2358,10 @@ const BABongkar = () => {
                                       ? "-"
                                       : formatAngka(row.ukuranCairan)
                                   }
+                                  showTotal
+                                  totalValue={formatAngka(
+                                    tankiTotals.ukuranCairan,
+                                  )}
                                 />
                               </Td>
                               <Td
@@ -2227,6 +2379,26 @@ const BABongkar = () => {
                                       ? "-"
                                       : formatAngka(row.ukuranAir)
                                   }
+                                  showTotal
+                                  totalValue={formatAngka(tankiTotals.ukuranAir)}
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatAngka(row.ukuranMinyak)
+                                  }
+                                  showTotal
+                                  totalValue={formatAngka(
+                                    tankiTotals.ukuranMinyak,
+                                  )}
                                 />
                               </Td>
                               <Td
@@ -2241,6 +2413,10 @@ const BABongkar = () => {
                                   getValue={(row) =>
                                     formatAngka(row.ukuranCairanAkhir)
                                   }
+                                  showTotal
+                                  totalValue={formatAngka(
+                                    tankiTotals.ukuranCairanAkhir,
+                                  )}
                                 />
                               </Td>
                               <Td
@@ -2255,6 +2431,28 @@ const BABongkar = () => {
                                   getValue={(row) =>
                                     formatAngka(row.ukuranAirAkhir)
                                   }
+                                  showTotal
+                                  totalValue={formatAngka(
+                                    tankiTotals.ukuranAirAkhir,
+                                  )}
+                                />
+                              </Td>
+                              <Td
+                                verticalAlign="top"
+                                pt={3}
+                                isNumeric
+                                whiteSpace="nowrap"
+                              >
+                                <TankiMetricList
+                                  rows={tankiRows}
+                                  isNumeric
+                                  getValue={(row) =>
+                                    formatAngka(row.ukuranMinyakAkhir)
+                                  }
+                                  showTotal
+                                  totalValue={formatAngka(
+                                    tankiTotals.ukuranMinyakAkhir,
+                                  )}
                                 />
                               </Td>
                               <Td
@@ -2283,6 +2481,10 @@ const BABongkar = () => {
                                   getValue={(row) =>
                                     formatVolumeBarrelLabel(row.volume)
                                   }
+                                  showTotal
+                                  totalValue={formatVolumeBarrelLabel(
+                                    tankiTotals.volume,
+                                  )}
                                 />
                               </Td>
                               <Td
@@ -2297,6 +2499,10 @@ const BABongkar = () => {
                                   getValue={(row) =>
                                     formatVolumeBarrelLabel(row.volumeAkhir)
                                   }
+                                  showTotal
+                                  totalValue={formatVolumeBarrelLabel(
+                                    tankiTotals.volumeAkhir,
+                                  )}
                                 />
                               </Td>
                               <Td verticalAlign="top" pt={3}>

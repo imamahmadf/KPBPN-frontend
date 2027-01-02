@@ -34,6 +34,20 @@ const kolomVolume = (key, header) => ({
   excelValue: (item) => item[key] ?? "-",
 });
 
+const kolomPersen = (key, header) => ({
+  key,
+  header,
+  isNumeric: true,
+  render: (item) =>
+    item[key] === null || item[key] === undefined
+      ? "-"
+      : `${formatAngka(item[key])}%`,
+  excelValue: (item) =>
+    item[key] === null || item[key] === undefined
+      ? "-"
+      : `${formatAngka(item[key])}%`,
+});
+
 const kolomSelisih = (key, percentKey, header) => ({
   key,
   header,
@@ -55,7 +69,7 @@ function LaporanPerubahanVolumeBAK3S() {
   return (
     <LaporanPage
       title="Rekap Perubahan Volume Minyak"
-      description="Rekap perubahan volume minyak pada semua BAK3S: surat jalan, konfirmasi penerimaan, gross, nett, produksi BAK3S, dan selisih keseluruhan."
+      description="Rekap perubahan volume minyak pada semua BAK3S: surat jalan, konfirmasi penerimaan, gross, nett, BSNW gabungan, produksi BAK3S, dan selisih keseluruhan."
       endpoint="/laporan-kpbpn/perubahan-volume-bak3s"
       searchPlaceholder="ID BAK3S, tanki, mitra, atau nomor BAST"
       tableMinW="1980px"
@@ -101,6 +115,7 @@ function LaporanPerubahanVolumeBAK3S() {
         kolomVolume("volumeAir", "Air (bbl)"),
         kolomVolume("volumeNett", "Nett (bbl)"),
         kolomSelisih("selisihNett", "persenNett", "Δ Nett vs Gross"),
+        kolomPersen("BSNWGabungan", "BSNW Gabungan (%)"),
         kolomVolume("volumeBak3s", "BAK3S (bbl)"),
         kolomSelisih("selisihBak3s", "persenBak3s", "Δ BAK3S vs Nett"),
         kolomSelisih(
