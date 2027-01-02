@@ -962,7 +962,7 @@ const BABongkar = () => {
       };
 
       const styleSelisihVolumeCells = (row, argb) => {
-        [18, 19, 20].forEach((columnNumber) => {
+        [18, 19, 20, 35].forEach((columnNumber) => {
           row.getCell(columnNumber).fill = {
             type: "pattern",
             pattern: "solid",
@@ -1004,6 +1004,9 @@ const BABongkar = () => {
         "Saksi",
         "Konfirmasi Penerimaan",
         "Nomor Surat BAST",
+        "Produksi BAK3S",
+        "Volume Air BAK3S (barrel)",
+        "Selisih: Selisih Volume Cairan (barrel) - Produksi BAK3S - Volume Air BAK3S (barrel)",
       ];
 
       const headerRow = worksheet.addRow(headers);
@@ -1048,6 +1051,9 @@ const BABongkar = () => {
           "",
           "",
           "",
+          "",
+          "",
+          "",
         ]);
         totalRow.eachCell((cell) => {
           cell.style = dataStyle;
@@ -1063,6 +1069,15 @@ const BABongkar = () => {
 
       exportData.forEach((ba) => {
         const pengisianList = getPengisianList(ba);
+        const tankiTotals = getTankiTotals(getTankiUkuranRows(ba));
+        const produksiBAK3S = formatAngka(ba.BAK3S?.produksi);
+        const volumeAirBAK3S = formatAirBarrel(ba.BAK3S?.air);
+        const selisihBAK3S = formatVolumeBarrelLabel(
+          calcSelisihProduksiBAK3S(
+            tankiTotals.selisihVolumeCairan,
+            ba.BAK3S,
+          ),
+        );
 
         if (!pengisianList.length) {
           const dataRow = worksheet.addRow([
@@ -1098,6 +1113,9 @@ const BABongkar = () => {
             "-",
             "-",
             "-",
+            produksiBAK3S,
+            volumeAirBAK3S,
+            selisihBAK3S,
           ]);
           dataRow.eachCell((cell) => {
             cell.style = dataStyle;
@@ -1191,6 +1209,9 @@ const BABongkar = () => {
             item.saksi || "-",
             getKonfirmasiLabel(item),
             item.nomorSurat || "-",
+            pengisianIndex === 0 ? produksiBAK3S : "",
+            pengisianIndex === 0 ? volumeAirBAK3S : "",
+            pengisianIndex === 0 ? selisihBAK3S : "",
           ]);
           dataRow.eachCell((cell) => {
             cell.style = dataStyle;
